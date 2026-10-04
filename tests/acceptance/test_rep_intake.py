@@ -130,6 +130,15 @@ def _contact_for(owner_conn, phone: str) -> UUID:
     return row[0]
 
 
+def _to_house(owner_conn, contact: UUID) -> None:
+    """A rep's own back at the house — by a DNC hit or a suppression, since a take-back
+    keeps it with the rep (request-take-back-keeps-reps-own.md)."""
+    with owner_conn.cursor() as cur:
+        set_owner(cur, contact, HOUSE_PARTNER_ID, event_type="contact.reclaimed",
+                  reason="test", actor="system")
+    owner_conn.commit()
+
+
 def _owner(owner_conn, contact: UUID) -> UUID:
     with owner_conn.cursor() as cur:
         cur.execute("select owner_id from contacts where id = %s", (contact,))
@@ -402,7 +411,7 @@ def test_row_5a_on_nmcs_own_sheet(reps, owner_conn):
 def test_row_6_another_reps_own_back_at_the_house(reps, owner_conn):
     rep, other = reps(), reps()
     assert _one(other, "+18185556021") == "added"
-    reclaim(other, "operator took them back", "young")
+    _to_house(owner_conn, _contact_for(owner_conn, "+18185556021"))
     before = _counts(owner_conn)
     assert _one(rep, "+18185556021") == "held"
     assert _counts(owner_conn) == before
@@ -421,7 +430,7 @@ def test_row_8_this_reps_own_back_at_the_house_is_taken_back(reps, owner_conn):
     rep = reps()
     assert _one(rep, "+18185556023") == "added"
     contact = _contact_for(owner_conn, "+18185556023")
-    reclaim(rep, "operator took them back", "young")
+    _to_house(owner_conn, contact)
     assert _one(rep, "+18185556023") == "claimed"
     assert _owner(owner_conn, contact) == rep
     assert _whose(owner_conn, contact) == rep  # its primary row is still the first
@@ -567,6 +576,7 @@ def test_whose_it_is_survives_going_back_to_the_house(reps, owner_conn):
     assert own is not None
     assert (_whose(owner_conn, nmc), _whose(owner_conn, own)) == (None, rep)
     reclaim(rep, "operator took them back", "young")
+    _to_house(owner_conn, own)
     assert (_whose(owner_conn, nmc), _whose(owner_conn, own)) == (None, rep)
 
 
@@ -634,7 +644,7 @@ def test_the_order_of_the_row_results(reps, owner_conn):
     # do_not_call + this rep's own at the house -> do_not_call
     assert _one(rep, "+18185556042") == "added"
     own = _contact_for(owner_conn, "+18185556042")
-    reclaim(rep, "back", "young")
+    _to_house(owner_conn, own)
     with owner_conn.cursor() as cur:
         cur.execute("update contacts set do_not_call = true where id = %s", (own,))
     owner_conn.commit()
@@ -665,7 +675,7 @@ def test_the_order_of_the_row_results(reps, owner_conn):
     # do_not_call + another rep's own at the house -> do_not_call
     assert _one(other, "+18185556047") == "added"
     theirs = _contact_for(owner_conn, "+18185556047")
-    reclaim(other, "back", "young")
+    _to_house(owner_conn, theirs)
     with owner_conn.cursor() as cur:
         cur.execute("update contacts set do_not_call = true where id = %s", (theirs,))
     owner_conn.commit()
@@ -683,7 +693,7 @@ def test_the_order_of_the_row_results(reps, owner_conn):
     # sold + this rep's own at the house -> held
     assert _one(rep, "+18185556050") == "added"
     mine = _contact_for(owner_conn, "+18185556050")
-    reclaim(rep, "back", "young")
+    _to_house(owner_conn, mine)
     with owner_conn.cursor() as cur:
         cur.execute("update contacts set stage_snapshot = 'won' where id = %s", (mine,))
     owner_conn.commit()
@@ -692,7 +702,7 @@ def test_the_order_of_the_row_results(reps, owner_conn):
     # on NMC's sheet + this rep's own -> held
     assert _one(rep, "+18185556051") == "added"
     mine = _contact_for(owner_conn, "+18185556051")
-    reclaim(rep, "back", "young")
+    _to_house(owner_conn, mine)
     _on_nmc_sheet(owner_conn, mine)
     assert _one(rep, "+18185556051") == "held"
 

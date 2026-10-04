@@ -13,6 +13,7 @@ from psycopg import sql
 from config.params import ASSIGNMENT_EXPIRY_DAYS, HOUSE_PARTNER_ID
 from db.session import transaction
 from domain.errors import ValidationError
+from domain.phone import to_e164
 from service import calls, dnc, rule, vouch, zones
 from service.assignment import _EXEMPT_SQL
 from service.sale import SOLD_SQL
@@ -262,6 +263,31 @@ def search(rep: UUID, q: str, at: datetime) -> dict[str, Any]:
         {**c, "dnc_status": dnc.dnc_status(c["id"], at), "vouched": c["id"] in vouched}
         for c in found
     ]}
+
+
+def contact_by_phone(phone: str, at: datetime) -> dict[str, Any]:
+    """The admin's lookup by phone (request-admin-contact-lookup.md, L1-L3)."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select c.id, c.business_name, c.phone_e164, c.owner_id, p.sales_rep_id, "
+                "p.name from contacts c left join partners p on p.id = c.owner_id "
+                "where c.phone_e164 = %s and c.is_seed = false",
+                (to_e164(phone) or phone,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise ValidationError("no_contact", f"no contact with phone {phone!r}")
+            contact_id, business, e164, owner, sales_rep_id, name = row
+            hours = zones.calling_hours(contact_id, at)
+    house = owner == HOUSE_PARTNER_ID
+    return {
+        "id": contact_id, "business": business, "phone": e164,
+        "held_by": "house" if house else "rep",
+        "rep": None if house else {"sales_rep_id": sales_rep_id, "name": name},
+        "zone": next(iter(hours.zones)) if hours.set_by else None,
+        "zones": sorted(hours.zones),
+    }
 
 
 def open_calls() -> list[dict[str, Any]]:

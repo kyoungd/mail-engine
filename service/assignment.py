@@ -495,15 +495,16 @@ def export_batch(partner_id: UUID) -> ExportResult:
 
 
 def reclaim(partner_id: UUID, reason: str, actor: str) -> int:
-    """S-5: return every holding of a partner to the house, one event each. Works
-    on inactive partners (Step 12 removes access; reclaim retrieves the leads)."""
+    """S-5: return NMC's contacts a partner holds to the house, one event each; the
+    partner's own stay with them (decision 6.3). Works on inactive partners (Step 12
+    removes access; reclaim retrieves the leads)."""
     if not reason.strip():
         raise ValidationError("bad_reason", "a reclaim carries its reason")
     with transaction() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "select id from contacts where owner_id = %s "
-                "order by id for update",
+                "select c.id from contacts c where c.owner_id = %s and " + _NMC_SQL
+                + " order by c.id for update",
                 (partner_id,),
             )
             holdings = [r[0] for r in cur.fetchall()]

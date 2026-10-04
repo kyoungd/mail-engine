@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     p_export.add_argument("partner")
     p_export.add_argument("-o", "--out", help="write CSV here (default stdout)")
 
-    p_reclaim = sub.add_parser("reclaim", help="return all of a partner's holdings")
+    p_reclaim = sub.add_parser("reclaim", help="return NMC's contacts a partner holds")
     p_reclaim.add_argument("partner")
     p_reclaim.add_argument("--reason", required=True)
     p_reclaim.add_argument("--actor", default="young")

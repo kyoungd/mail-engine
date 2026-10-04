@@ -488,7 +488,7 @@ ITEMS
                       a retry can never double-assign.
   5  export leads     regenerate a partner's FULL working CSV. The re-pull
                       rule: an old sheet is a liability, dial only the newest.
-  6  reclaim          return ALL of a partner's holdings to the pool
+  6  reclaim          return NMC's contacts a partner holds to the pool
   7  DNC daily cycle  scripts/daily-run.sh: pull, scrub, nightly — run the upload first.
                       Production only. Give it to cron:  40 7 * * * scripts/daily-run.sh
   8  DNC portal       is the FTC subscription live / serving files

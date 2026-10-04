@@ -119,6 +119,15 @@ def _contact_for(owner_conn, phone: str) -> UUID:
     return _sql(owner_conn, "select id from contacts where phone_e164 = %s", (phone,))[0][0]
 
 
+def _to_house(owner_conn, contact: UUID) -> None:
+    """A rep's own back at the house — by a DNC hit or a suppression, since a take-back
+    keeps it with the rep (request-take-back-keeps-reps-own.md)."""
+    with owner_conn.cursor() as cur:
+        set_owner(cur, contact, HOUSE_PARTNER_ID, event_type="contact.reclaimed",
+                  reason="test", actor="system")
+    owner_conn.commit()
+
+
 def _owner(owner_conn, contact: UUID) -> UUID:
     return _sql(owner_conn, "select owner_id from contacts where id = %s", (contact,))[0][0]
 
@@ -203,7 +212,7 @@ def test_a_rep_s_own_is_never_in_another_rep_s_batch(reps, owner_conn):
     assert _add(a, "+18185557001") == "added"
     own = _contact_for(owner_conn, "+18185557001")
     _sql(owner_conn, "update contacts set dnc_checked_at = now() where id = %s", (own,))
-    reclaim(a, "back", "young")
+    _to_house(owner_conn, own)
     nmc = _pool(owner_conn, "+18185557002")
 
     report = assign_batch(b, "k-1", "young", contact_ids=[own, nmc])
@@ -616,6 +625,7 @@ def test_the_console_counts_only_nmc_s_contacts_the_house_holds(reps, owner_conn
     own = _contact_for(owner_conn, "+18185558302")
     _sql(owner_conn, "update contacts set dnc_checked_at = now() where id = %s", (own,))
     reclaim(rep, "back", "young")
+    _to_house(owner_conn, own)
     assert _add(rep, "+18185558301") == "claimed"
 
     inventory = {row[0]: row for row in console._owned_inventory()}

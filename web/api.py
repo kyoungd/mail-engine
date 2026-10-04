@@ -245,6 +245,7 @@ def _read(
     admin: bool = False,
     contact: UUID | None = None,
     hides: bool = False,
+    not_found: bool = False,
 ) -> Response:
     """A read: one REPEATABLE READ, READ ONLY transaction, no lock."""
     try:
@@ -260,6 +261,8 @@ def _read(
         with request_connection(read_only=True):
             content = run(asker, at)
     except ValidationError as err:
+        if not_found and err.code == "no_contact":
+            return _answer(404, NO_CONTACT)
         return _refusal(err, asker, contact, hides)
     return _answer(200, content)
 
@@ -586,8 +589,10 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915
         return _read(request, lambda a, at: runs.status(at), keys=website, rep=False)
 
     # an admin's
-    def admin_read(request: Request, run: Callable[[_Asker, datetime], Any]) -> Response:
-        return _read(request, run, keys=website, rep=False, admin=True)
+    def admin_read(request: Request, run: Callable[[_Asker, datetime], Any],
+                   *, not_found: bool = False) -> Response:
+        return _read(request, run, keys=website, rep=False, admin=True,
+                     not_found=not_found)
 
     def admin_act(request: Request, body: BaseModel | None,
                   run: Callable[[_Asker, datetime], Any]) -> Response:
@@ -619,6 +624,11 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915
     def lift(request: Request, phone: str, body: LiftBody) -> Response:
         return admin_act(request, body, lambda a, at: dnc.lift_do_not_call(
             phone, body.seen, _actor(a), body.reason, at))
+
+    @r.get("/admin/contacts")
+    def admin_contact(request: Request, phone: str) -> Response:
+        return admin_read(request, lambda a, at: {"contact": reads.contact_by_phone(
+            phone, at)}, not_found=True)
 
     @r.post("/admin/contacts/{id_}/zone")
     def admin_zone(request: Request, id_: str, body: ZoneBody) -> Response:

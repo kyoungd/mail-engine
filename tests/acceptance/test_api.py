@@ -1002,7 +1002,9 @@ def test_every_route(api, reps, owner_conn, monkeypatch):
     _ok(_get(api, f"/contacts/{x}/history", rep=r))
     _ok(_act(api, "/me/more-numbers", {"region": "San Diego"}, rep=r))
 
-    held = _count(owner_conn, "select count(*) from contacts where owner_id = %s", (r.id,))
+    held = _count(owner_conn, "select count(*) from contacts c where c.owner_id = %s and "
+                  "not exists (select 1 from intake_rep i where i.contact_id = c.id "
+                  "and i.is_primary)", (r.id,))
     assert _ok(_act(api, f"/admin/reps/{r.sid}/reclaim", {"reason": "done"}, **admin)) == {
         "result": held}
     _refused(_act(api, f"/admin/reps/{next(_sids)}/reclaim", {"reason": "done"}, **admin),
