@@ -6,7 +6,7 @@ designs and builds this, as it did parts 1–7; where this request and its desig
 its design wins once the operator approves it.
 **From:** the dialer (the `nvermisscall` repository), found by the dialer's e2e suite
 (`./test-dialer-e2e.sh`, scenario K3).
-**Status:** requested.
+**Status:** built 2026-10-04 (gate `tests/acceptance/test_admin_contact_lookup.py`). Answer: `{"contact": {id, business, phone, held_by, rep, zone, zones}}`; an unparseable phone answers 404 `no_contact`.
 
 ## 1. Why
 

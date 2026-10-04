@@ -6,7 +6,7 @@ designs and builds this, as it did parts 1–7; where this request and its desig
 its design wins once the operator approves it.
 **From:** the dialer (the `nvermisscall` repository), found by the dialer's e2e suite
 (`./test-dialer-e2e.sh`, scenario K3).
-**Status:** requested.
+**Status:** built 2026-10-04 (gate `tests/acceptance/test_take_back_keeps_own.py`). §4 answered by the operator 2026-10-04: 1, keep today's behaviour; 2, a deactivated rep's own stay with the inactive rep.
 
 ## 1. Why
 

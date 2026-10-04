@@ -87,7 +87,7 @@ Open items it settles: 9.13. Moved to part 5 by answer 1: 9.0, 9.1, 9.2, 9.3, 9.
 | Events carry `occurred_at` and `ingested_at`; `set_owner` stamps `occurred_at` with the clock | `db/migrations/0001.create-schema.sql:98-99`; `service/custody.py:65` |
 | The clock rule (9.15): new code takes `at`; existing code keeps its clock (part 1 §4.6) | `01-intake.md` §4.6 |
 | The nightly returns a won contact with a batch pointer to the house — against 6.5, left to part 5 | `service/assignment.py:423-439`; `jobs/nightly.py:32-33` |
-| `reclaim` returns all of a partner's holdings — the admin's "take contacts back" | `service/assignment.py:381-399` |
+| `reclaim` returns NMC's contacts a partner holds; the partner's own stay with them (since 2026-10-04, `request-take-back-keeps-reps-own.md`) | `service/assignment.py:381-399` |
 | The dev list, 2026-09-30: the five subscribed area codes are 714, 760, 805, 818, 916 | query on `mailengine_dev` |
 
 ## 4. The design
@@ -232,7 +232,7 @@ rule.
 | Gap | Handling |
 |---|---|
 | The nightly returns a won contact to the house, against 6.5 | Part 5 (answer 1) |
-| `reclaim`, a DNC hit, and a suppression return a rep's own to the house | As part 1 accepted (its §3, §6); only expiry is limited here |
+| A DNC hit (unvouched) and a voice suppression return a rep's own to the house | Kept so (operator, 2026-10-04). `reclaim` keeps a rep's own since 10-04; a deactivated rep keeps theirs. |
 | A rep's own on NMC's own sheet whose batch expires goes from the house to the house | Harmless |
 | A region whose codes nobody subscribes to gives nothing | The shortfall says `dnc_unsubscribed` |
 | Each ask locks every unlocked contact in the region's codes | Measured on dev, 2026-09-30: locking all 37,473 LA-area contacts took 83 ms; the 250 moves follow in the same transaction |
@@ -247,7 +247,7 @@ rule.
 |---|---|
 | A holding from door B never goes back | Closed: §4.4's second rule |
 | A sold contact held through door B stays with its holder | Kept so: the second rule skips a sold contact; 6.5 itself is part 5's (answer 1) |
-| A rep's own is taken back by `reclaim`, a DNC hit, and a voice suppression | Left as part 1 accepted; part 4 limits only expiry. 9.8 was part 2's |
+| A rep's own goes back by an unvouched DNC hit and a voice suppression | Kept so (operator, 2026-10-04); `reclaim` no longer takes it. |
 | A holding from door B is not on the rep's exported sheet | Left: a rep who adds numbers is on the app, and 6.6 gives no export to a rep on the app |
 | The assignment's trade rule does not read `intake_rep` | Not needed: Get more numbers takes a region and nothing else (6.2) |
 | Nothing outside door B reads "whose it is" | Closed: §4.2, §4.3's count, §4.4 |

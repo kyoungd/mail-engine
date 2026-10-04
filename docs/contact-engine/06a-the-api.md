@@ -296,6 +296,7 @@ admin. Bodies are JSON; every `POST`/`PUT` carries `Idempotency-Key`.
 | `POST /admin/do-not-call` `{phone, reason}`; `GET /admin/do-not-call/{phone}`; `POST /admin/do-not-call/{phone}/lift` `{seen, reason}` | A | part 2 |
 | `POST /admin/contacts/{id}/zone` `{zone}` | A | part 3 `set_zone`, as the admin |
 | `POST /admin/reps/{sales_rep_id}/reclaim` `{reason}` | A | part 4 `reclaim`; unknown → 404 `unknown_rep` |
+| `GET /admin/contacts?phone=` | A | the admin's lookup (`request-admin-contact-lookup.md`, 10-04); `reads.contact_by_phone`; none → 404 `no_contact` |
 
 A successful action answers 200 with its verb's result as JSON. `reads.hide` is applied
 by every rep route whose path names a contact.
