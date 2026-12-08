@@ -1,104 +1,230 @@
-# PRD — Direct Mail AI (Mail Engine)
+# PRD — Direct Marketing chatbox
 
-*Internal tooling for NeverMissCall. Version 1.0, July 2026.*
-*Companion documents: product description, architecture overview, data document (`direct-mail-ai-data.md`), service contract, judgment job, code layout, implementation plan. This PRD is the consolidated statement of what and why; the companions carry the how.*
+*An AI guide that takes a business owner through a direct mail campaign the disciplined
+way, and does the work at each step.*
 
 ---
 
 ## 1. Problem
 
-NeverMissCall is in a 60-day information-buying marketing phase. The direct mail channel (CSLB-list postcards, 3-drop cadence, ~500-piece waves) generates data across disconnected systems — print/delivery at Lob, web response in PostHog, phone response in NeverMissCall itself — with no spine joining them. Without that join: response rates have no reliable denominator, creative experiments produce no readable signal, responders slip through follow-up gaps, and new customers churn silently between signup and activation. The scarce resource is founder hours; the current alternative is manual tracking that consumes them or a CRM whose complexity solves coordination problems a two-person operation doesn't have.
+Direct mail works. Whether it works for one particular business is a different question,
+and most small businesses never find out. They send a mailing with no question behind
+it, get a handful of responses or none, and cannot say what that means. They were
+shooting from the hip.
+
+The people who do this well follow a discipline: a mailing is sent to answer a question,
+one thing is changed at a time, and the result is read against what was expected. That
+discipline lives in the heads of people with a direct marketing background. A business
+owner without that background gets a dashboard instead: many screens, many numbers, and
+no one to say what to do next or what the numbers mean.
 
 ## 2. Product thesis
 
-A campaign operating system where a contact database is the spine, mail executes out of it via print API, response signals feed back into it automatically, and AI operates on top as analyst and briefing officer. Facts flow in once at the source; what flows out is judgments — rendered views, push nudges, prose answers. No CRM: state writes itself from instrumented channels, and software watches the pipeline and taps the right founder on the shoulder ("AI instead of CRM").
+**Every mailing answers a question.** The product is a guide, not a dashboard. It talks
+with the owner, brings the best practice with it, and does each step itself:
 
-## 3. Goals
+```
+The owner says what they want to learn or sell
+        │
+        ▼
+The guide turns it into a hypothesis, a list, a card, and a mailing
+        │
+        ▼
+The guide reads the result against the hypothesis and says what was learned
+```
 
-1. **Attribution**: every response — web or phone — joins to a specific piece, variant, wave, and cost. Response rate, cost-per-response, and cost-per-customer are queries, not spreadsheets.
-2. **Experiment legibility**: every creative variant carries a hypothesis; every wave produces a plain-language readout grading it. The 60-day phase's success metric is learning-per-hour.
-3. **Zero dropped responders**: a contact who responds enters a watched pipeline; going quiet triggers a founder nudge, never silence.
-4. **Activation completion**: signed-up customers are tracked to first-captured-lead; stalls surface as the highest-priority alarm.
-5. **Founder-hour efficiency**: no manual data entry beyond 30-second voice notes; no dashboard patrol; total system interaction measured in minutes per day.
+The owner does not need to know direct marketing. They need to know their business. The
+guide supplies the method, asks the questions an experienced marketer would ask, and
+explains each step in plain words.
 
-## 4. Non-goals
+The promise is better odds, not a result. There are no guarantees in marketing; a
+disciplined mailing is more likely to find paying customers than an undisciplined one,
+and the guide says so in those words.
 
-- Not a CRM, not sales-stage machinery, not multi-seat pipeline management.
-- Not a marketing automation platform, BI tool, or dashboard suite.
-- Not autonomous: nothing prints without human approval; AI drafts and briefs, never decides.
-- Does not extend into post-handoff sales conversations or customer-lifecycle communication (covered by NeverMissCall's own push-based architecture).
-- No cold outbound SMS to the purchased list, ever (compliance bright line: mail is the cold channel, SMS is the warm reply channel).
+## 3. Who it is for
 
-## 5. Users
+A person who owns a business and has no direct marketing background. They have little
+time, will not learn a tool, and do not have a list of their own.
 
-Two founders. Young (technical, owns mail channel) — primary operator: composes waves, approves drops, reads analyses, receives mail/activation nudges. Sales partner (non-technical, owns affiliate referrals) — receives pipeline nudges for owned contacts, uses pipeline and timeline views. No other users; no auth machinery beyond audit attribution.
+The first user is the operator, for their own business. Other owners come later (§10).
 
-## 6. Functional requirements
+## 4. Goals
 
-**FR-1 List intake.** Bulk-load purchased lists through one intake adapter per source format (CSLB contractor list; county FBN feeds, starting with CA — other states will arrive in other formats): filter to live records, dedupe on an adapter-prefixed per-list key, E.164 phone normalization, segment assignment. The spine never learns a vendor's columns. Intake is **resolve-then-insert onto a two-table grain** (`ingest-contact-migration.md`, approved 2026-07-27): immutable per-source **intake tables** hold the raw rows; business-grain **contacts** (phone-unique by construction) are resolved per the source's identity rule (CSLB: same phone ⇒ same contact; FBN: per filing) via a pinned source registry — an unrecognized source fails loud. Address standardization (USPS-canonical form + delivery point, via the print vendor's verification API) is stamped on intake rows by the `verify_addresses` job (nightly), not at load; it supersedes the earlier "NCOA/CASS address validation" phrasing. Intake report with counts.
+1. **No mailing without a hypothesis.** Before anything is designed, the guide and the
+   owner agree, in one sentence, what this mailing is meant to find out and what result
+   would count as yes or no.
+2. **The owner is never left with a number they do not understand.** Every result comes
+   with what it means and what to do next. "This mailing was too small to tell" is an
+   allowed answer and is said plainly.
+3. **The work is done for them.** Finding the list, cleaning it, designing the card,
+   printing, mailing, and building the landing page are done by the guide. The owner
+   decides and approves.
+4. **Nothing is spent without the owner's yes.** The owner sees the exact audience,
+   artwork, and cost, and approves that exact mailing.
+5. **Each campaign teaches the next.** What was tried and what was learned is kept, so
+   the next mailing builds on it and the same question is not paid for twice.
+6. **Inexpensive to run.** No subscription to use the tools. Cost follows what is mailed.
 
-**FR-2 Creative variants.** Variants stored with required one-line hypothesis and creative payload. A variant without a hypothesis cannot exist.
+## 5. Non-goals
 
-**FR-3 Wave lifecycle.** Draft (audience as stored, reviewable rule) → preview (resolved count, breakdown, cost estimate, sample) → human approval (recorded who/when) → scheduled execution → sent. Cancel valid until execution. Approval renders exactly what will fire; execution halts on drift from the approved preview.
+- **Not a dashboard.** Pages exist to show the owner something the guide is talking
+  about: a proof, a list sample, a report. They are not a place to go and work things
+  out alone.
+- **Not a strategy service.** The guide brings method and asks good questions. The
+  owner's offer, price, and business judgment stay theirs.
+- **Not a list reseller.** Lists are built for the owner's own mailing.
+- **Not email, SMS, or calling.** Mail out; web and phone responses back.
+- **Nothing fancy.** The basics, done properly, before anything else.
 
-**FR-4 Drop execution.** Approved waves fire through print API (Lob; PostGrid-swappable seam): one piece per contact per wave — enforced at audience resolution plus mailer-code idempotency (the former DB constraint was retired by the grain migration, which relaxed it for merged history; `ingest-contact-migration.md` §2.3) — and at most one piece per verified delivery point per wave (audience-resolution dedupe; undeliverable primary addresses excluded, both counts reported in preview). Unique per-piece mailer code driving QR/`?r=` tracking and campaign phone attribution, cost recorded per piece, delivery status from webhooks. Resumable and idempotent on the mailer code.
+## 6. The discipline the guide enforces
 
-**FR-5 Response capture.** Nightly sync of web response (PostHog) and phone response (NeverMissCall campaign line under dedicated "nevermisscall" vertical config — the product dogfooding itself as first-contact demo). Real-time Lob delivery webhooks. All inflows land as append-only canonical events (closed taxonomy); idempotent under replay.
+These are the practices the guide carries so the owner does not have to.
 
-**FR-6 Attribution.** Identity resolution by strict precedence (mailer code → thread continuity → exact phone); never fuzzy-matched; unmatched events stored and surfaced weekly rather than guessed.
+| Practice | What the guide does |
+|---|---|
+| A fit check before any money | Works out whether mail can pay for this business and this offer, and says so before a card is designed. |
+| A hypothesis first | Writes the question this mailing answers and the result expected, before any design. |
+| One change at a time | When two cards are compared, they differ in one thing, and the guide names it. |
+| Enough to tell | Says, before sending, whether the mailing is large enough to answer the question. |
+| Decide in advance | Records what result would mean yes, no, or cannot tell, before the cards go out. |
+| Honest evidence | Notes which choices rest on evidence and which are a bet. |
+| See what arrived | Mails a card to the owner's own address, so they see what was delivered and when. |
+| Read the result against the question | The report grades the mailing against its hypothesis, not against a pile of metrics. |
+| Carry the lesson forward | Each campaign's record states what was learned and what to try next. |
 
-**FR-7 Derived state.** Contact stage, response status, and suppression derived from the event stream by versioned pure functions; recomputable over full history after definition changes. Human-authored facts (do_not_mail, do_not_text, founder-set next actions) survive recomputation.
+### What a small mailing can and cannot tell
 
-**FR-8 Suppression & compliance.** Opt-outs honored instantly, permanently, irreversibly. STOP handling on SMS. CCPA deletion = contact hard-delete + event anonymization (identity severed, aggregates preserved).
+This is said to the owner at the start, the good and the bad. It is not hidden.
 
-**FR-9 Human residue capture.** Voice note / text → AI-structured event on the right contact. The only manual inflow; friction ceiling 30 seconds.
+- **It takes large numbers to read a result.** A few hundred cards bring a handful of
+  responses. That is not enough to tell one card from another: telling a card that
+  draws 1 response in 100 from one that draws 2 in 100 takes roughly 2,300 cards for
+  each version.
+- **A small mailing can answer the coarse question:** does mail bring this business
+  customers at a cost it can live with?
+- **Numbers add up over time.** 300 cards a month is 3,600 in a year. The guide keeps
+  one question open across mailings and reads it again as the count grows, and the
+  owner adjusts along the way. A comparison is run inside each month's mailing, both
+  versions going out together, so the season does not decide the answer.
+- **Slow is also a reason to spend carefully.** Because an answer takes months, the
+  owner sets a steady amount per month and the guide keeps to it. Nothing is gained by
+  spending fast.
+- **The guide says where the owner stands:** how many cards so far, how many more
+  before the question can be answered, and what can be said in the meantime.
 
-**FR-10 Judgment job.** Nightly, after sync and recompute: deterministic rules detect conditions (quiet responder, hot response, demo no-show, activation stall/partial, returned mail, wave anomaly, pending approval, orphan events, aging-out), AI composes 30-second action briefs (template fallback — delivery never depends on the model). Discipline: 5-nudge daily budget with priority overflow, per-contact cooldown, expiry not escalation, one morning digest per founder via NMC's own sending, silence as valid output. Nudges logged as events; the job grades itself monthly.
+## 7. Functional requirements
 
-**FR-11 Web UI.** Thin window over service verbs (v1: every founder-initiated verb is fronted; one verb per route, no logic in the web layer): wave index + composer (draft, preview, cancel), approval queue (preview + approve button — approval remains the gate before any drop), variant catalog (create requires hypothesis), contact search + timeline with founder actions (note, next action, lost, suppress-with-confirm), list intake (CSV upload + report), orphan queue (view + resolve pass), pipeline view, activation board, due nudges. No analysis features. Execution stays job-only: `execute_wave`, `sync`, `recompute`, and the nightly are never routed — dropping mail is a job, not an HTTP call.
+**FR-1 The conversation.** A chat page is the way in. The guide leads: it asks what the
+owner wants, proposes the next step, does it, and shows the result. Everything the guide
+makes is visible on a page beside the conversation.
 
-**FR-12 Conversational analysis.** Ad-hoc questions answered by AI (Claude Code) via SQL through a read-only role against retained raw history. Post-wave learnings memo quoting variant hypotheses against results. Recurring questions graduate to fixed UI panels; novel ones never require new UI.
+**FR-2 The hypothesis.** A campaign cannot move to design until it has a hypothesis: the
+question, the expected result, and what each outcome would mean. The guide drafts it
+from what the owner says; the owner agrees or changes it.
 
-**FR-13 Wave readout.** After each wave: segments, variants, timing vs. response and cost-per-response, in prose, grading the stated hypotheses.
+Before the hypothesis comes the fit check, in two parts that the guide keeps apart:
 
-## 7. System requirements
+- *The arithmetic.* From what a customer is worth to the business and what a card
+  costs, the guide works out how many cards may be spent to win one customer, and
+  whether that is a response a mailing can plausibly reach. This is a calculation, and
+  the guide states it as one.
+- *The offer.* The guide says whether the offer is clear, specific, and worth acting
+  on, and where it looks weak. This is a judgment, and the guide states it as one.
 
-- **SR-1** Postgres 15+ spine; six tables per the data document; events append-only, retained indefinitely.
-- **SR-2** Single typed service layer is the only write path (UI, jobs, AI, founders included); reads may bypass via read-only role.
-- **SR-3** Dependency rule: `web`/`jobs` → `service` → `derivation`/`resolution` → `domain`; vendor SDKs confined to seam modules; NMC consumed through the same feed contract as third parties.
-- **SR-4** All writes idempotent; sync jobs replay-safe via `(source, external_id)`.
-- **SR-5** Runs on existing Docker/VPS infrastructure; nightly cadence sufficient for all non-webhook flows.
-- **SR-6** Nightly offsite backups; restore tested before wave 1.
+If the arithmetic does not work, the guide says so and recommends against mailing. The
+owner may still go ahead; the warning is kept in the campaign record.
 
-## 8. Success metrics (60-day phase)
+**FR-3 The list.** The guide builds the audience. It draws on public data: a nationwide
+open directory of businesses as a base, and public records such as state licence lists
+where more depth is wanted. It searches the web for public sources, and search results
+are kept for 7 days so the same search is not paid for twice. A downloaded list file is
+kept permanently with its date. The guide reports each source's terms of use; the owner
+decides whether to use it.
 
-- 100% of pieces carry working attribution; ≥95% of response events auto-attributed (orphans < 5%).
-- Every wave produces a readout answering its stated hypotheses; zero waves fired without one.
-- Zero responders aged out without a nudge having fired; median founder response to hot_response nudge < 1 business day.
-- Zero activation stalls undetected past STALL_DAYS.
-- Founder system-admin time (excluding actual selling) < 15 min/day; manual data entry limited to voice notes.
-- Nudge channel stays trusted: budget rarely binding, no muting behavior; ≥ half of nudges lead to founder action within expiry (else rules get re-graded).
+**FR-4 Cleaning the list.** One business, one contact. Duplicates are removed. Anyone
+marked do not contact is never mailed, and that mark survives deletion of the contact.
+Addresses are checked with the post office when the owner asks for it.
 
-## 9. Risks
+**FR-5 The card.** The guide writes the offer and designs the card as a template: a
+front, a back, and a record of the hypothesis and what each choice rests on. The owner
+sees a proof at true size and asks for changes in words.
 
-- **Attribution leakage** (calls from unlisted numbers, shared devices) → orphan-event queue makes leakage visible and bounded rather than silent; accept imperfection, measure it.
-- **Nudge fatigue** → discipline mechanics (budget, cooldown, expiry) are requirements, not options; monthly self-grading catches drift.
-- **Voice-note discipline decay** → the one human dependency; if notes stop, AI reasons over gaps. Mitigation: 30-second friction ceiling and nudge-visible gaps ("demo held yesterday, no note").
-- **Compliance misstep on SMS** → structural mitigation: no code path exists for cold outbound SMS to list contacts.
-- **Scope creep toward CRM/BI** → non-goals section is the contract; UI adds a panel only when a question recurs every wave.
-- **Single-vendor print dependency** → PrintApi seam; PostGrid is a one-file fallback.
+**FR-6 The landing page.** The guide builds a page that matches the card and publishes
+it. Every card carries its own code, in a QR code and a printed address, so a response
+points back to the exact card.
 
-## 10. Dependencies
+**FR-7 Approval and sending.** The owner approves the exact audience, artwork, and cost.
+Only then is the job sent to the printer, which prints and mails. The guide cannot send
+without that approval.
 
-Lob account + test environment; PostHog project with `?r=` capture live; NMC campaign line with "nevermisscall" vertical config (script variant for ad-responders, booking to founders' calendar); CSLB list in hand; NMC SMS/email sending path reusable for digests.
+**FR-8 What happened.** The guide reports what was mailed, delivered, and returned, who
+responded, and what it cost per response. Returned cards feed back into the list.
 
-## 11. Milestones
+**FR-9 The readout.** When enough time has passed, the guide reads the result against
+the hypothesis and says, in plain words: what was learned, how sure that is, and what to
+do next. Reports are pages with charts, kept with the campaign.
 
-Per the implementation plan: Phase 0 skeleton → 1 truth machinery → 2 contract verbs → 3 seams & jobs → 4 judgment → 5 surfaces → 6 ghost wave (~10 real pieces to founder addresses; end-to-end pass is the go/no-go for wave 1). Build sized at roughly two weeks part-time via Claude Code (Fable 5 review at phase boundaries, Opus 4.8 execution). Hard deadline: operational before wave 1 drops; the ghost wave is the immovable quality gate.
+A question stays open across mailings: each readout adds the new
+cards to the ones before and says whether the answer has changed.
+
+**FR-10 The campaign record.** Each campaign has a folder with its designs, its landing
+page, its reports, and a current-state file. The guide reads that file first and updates
+it last, so any later conversation picks up where the last one ended.
+
+## 8. System requirements
+
+- **SR-1** One shared database and one shared file system, both open to the guide.
+- **SR-2** The guide acts through the same service functions the pages use, so the
+  pages and the conversation never disagree.
+- **SR-3** Sending to the printer and changing do-not-contact marks are checked by
+  code, not left to the guide's judgment.
+- **SR-4** The site requires a login.
+- **SR-5** Built on what exists: the contact database, the list adapters, the design
+  templates, the approval screen, and the print connection.
+
+## 9. Done means
+
+The first phase is done when the operator has run one real campaign through the
+conversation, from hypothesis to readout, and the readout says what was learned.
+
+## 10. Phases
+
+1. **For the operator.** Build it and run one real campaign for the operator's own
+   business.
+2. **Two or three pilot owners.** The operator runs it for them by hand, to learn what
+   they ask for and what they will pay.
+3. **Many owners.** Only then: accounts, payment before printing, and keeping each
+   owner's lists and do-not-contact marks apart.
+
+### An idea for later: a shared pool
+
+Not planned and not designed. Once there are many owners, those willing could pool
+their results, identity stripped and statistics only, to reach answers sooner; an owner
+who does not contribute would not see the pool. Kept here as an idea only.
+
+## 11. Risks
+
+- **A mailing too small to answer its question.** Mitigation: the owner is told at the
+  start what small numbers can and cannot tell (§6); questions stay open and are read
+  again as mailings add up.
+- **An owner loses patience before the numbers add up.** Mitigation: each readout says
+  what can be said now and how far there is to go.
+- **A public source whose terms forbid the use.** Mitigation: the guide reports the
+  terms; the owner decides; each source is checked once before it is relied on.
+- **The guide spending money or mailing someone it should not.** Mitigation: SR-3.
+- **A design that looks plausible and is wrong for print.** Mitigation: a true-size
+  proof and a card mailed to the owner.
+- **The fit check is believed too much.** The guide cannot predict a response; it can
+  be wrong in both directions. Mitigation: the arithmetic and the judgment are stated
+  separately, and the first mailing is still the test.
+- **Building tools before knowing the mail pays.** Mitigation: phase 1 ends with a real
+  campaign, not with features.
 
 ## 12. Open questions
 
-1. ~~Lob vs. PostGrid final call~~ — **DECIDED 2026-07-11: Lob** (see docs/decisions.md; chosen on API fit at price parity after verified quotes from Stannp/Poplar; PostGrid remains the named fallback, re-quote at >5k pieces/month).
-2. `hot_response` same-day delivery vs. morning digest only — start digest-only; promote if wave-1 response latency data says hours matter.
-3. Partner's nudge channel (SMS vs. email) — his preference, ask him.
-4. Whether affiliate-referred prospects enter this system's pipeline view from day one or only post-response — leaning day-one with `owner=partner`, confirm with him before wave 1.
+- Is the first audience other businesses, or homeowners? Mailing consumers brings
+  privacy rules that mailing businesses does not.
+- How good is the open business directory for the trades that matter? To be measured
+  against the California licence list before it is relied on.
+- Are phone responses tracked today, and do results reach as far as the sale?
+- What does an owner pay, beyond print and postage?
