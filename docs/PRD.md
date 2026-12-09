@@ -18,6 +18,10 @@ discipline lives in the heads of people with a direct marketing background. A bu
 owner without that background gets a dashboard instead: many screens, many numbers, and
 no one to say what to do next or what the numbers mean.
 
+Getting a mailing list is a large part of the work and, bought from a list vendor, a
+large part of the cost. For most small businesses it should not be: much of the data is
+public, and what made it costly was the work of finding and organizing it.
+
 ## 2. Product thesis
 
 **Every mailing answers a question.** The product is a guide, not a dashboard. It talks
@@ -36,6 +40,10 @@ The guide reads the result against the hypothesis and says what was learned
 The owner does not need to know direct marketing. They need to know their business. The
 guide supplies the method, asks the questions an experienced marketer would ask, and
 explains each step in plain words.
+
+The guide drives the marketing effort, with the owner's permission at each step that
+matters. An owner who knows marketing gets more out of it; most small businesses do not
+need to, because what they are doing is not complicated. It needs to be done properly.
 
 The promise is better odds, not a result. There are no guarantees in marketing; a
 disciplined mailing is more likely to find paying customers than an undisciplined one,
@@ -72,7 +80,8 @@ The first user is the operator, for their own business. Other owners come later 
   out alone.
 - **Not a strategy service.** The guide brings method and asks good questions. The
   owner's offer, price, and business judgment stay theirs.
-- **Not a list reseller.** Lists are built for the owner's own mailing.
+- **Not a list vendor.** A list is built for an owner's own campaign, not sold as a
+  product. It is the owner's, and they can take it with them (FR-10).
 - **Not email, SMS, or calling.** Mail out; web and phone responses back.
 - **Nothing fancy.** The basics, done properly, before anything else.
 
@@ -134,16 +143,29 @@ Before the hypothesis comes the fit check, in two parts that the guide keeps apa
 If the arithmetic does not work, the guide says so and recommends against mailing. The
 owner may still go ahead; the warning is kept in the campaign record.
 
-**FR-3 The list.** The guide builds the audience. It draws on public data: a nationwide
-open directory of businesses as a base, and public records such as state licence lists
-where more depth is wanted. It searches the web for public sources, and search results
-are kept for 7 days so the same search is not paid for twice. A downloaded list file is
-kept permanently with its date. The guide reports each source's terms of use; the owner
-decides whether to use it.
+**FR-3 The list.** The guide builds the audience from public data, so the owner does
+not buy a list or bring one. Before anything is fetched, the guide makes sure the
+questions an owner tends to forget are answered: what kind of business, where, how many
+or what monthly budget, who to leave out, and whether addresses are to be checked. It
+shows which categories it chose, a sample, and the count, and fetches only when the
+owner agrees.
+
+Sources are added one at a time. The first is the open nationwide directory of
+businesses, fetched as a filtered slice, not as a whole. Public records such as state
+licence lists follow, each added when it is wanted. What has been fetched is remembered
+with its date, so the same data is not fetched twice. The guide can also search the web
+for public sources; search results are kept for 7 days. It reports each source's terms
+of use, and the owner decides whether to use it.
+
+These sources list businesses. An owner who mails households needs other sources, which
+are not in the first version.
 
 **FR-4 Cleaning the list.** One business, one contact. Duplicates are removed. Anyone
 marked do not contact is never mailed, and that mark survives deletion of the contact.
-Addresses are checked with the post office when the owner asks for it.
+A record that is malformed, marked closed, or a duplicate is set aside with its reason,
+so the owner sees why the count fell. Addresses are checked with the post office when
+the owner asks for it; the guide says what the check costs and what skipping it is
+likely to waste.
 
 **FR-5 The card.** The guide writes the offer and designs the card as a template: a
 front, a back, and a record of the hypothesis and what each choice rests on. The owner
@@ -156,6 +178,12 @@ points back to the exact card.
 **FR-7 Approval and sending.** The owner approves the exact audience, artwork, and cost.
 Only then is the job sent to the printer, which prints and mails. The guide cannot send
 without that approval.
+
+A list is mailed in a cycle, as direct marketers do: by default three mailings to the
+same list four weeks apart, then a rest of six months before that list is mailed again.
+The owner can change these. The
+guide plans the cycle, proposes each mailing when it is due, and keeps a resting list
+out of the next audience. Each mailing still needs the owner's approval.
 
 **FR-8 What happened.** The guide reports what was mailed, delivered, and returned, who
 responded, and what it cost per response. Returned cards feed back into the list.
@@ -170,6 +198,11 @@ cards to the ones before and says whether the answer has changed.
 **FR-10 The campaign record.** Each campaign has a folder with its designs, its landing
 page, its reports, and a current-state file. The guide reads that file first and updates
 it last, so any later conversation picks up where the last one ended.
+
+Everything is the owner's and can be exported: the list, the designs, the landing page,
+the reports, and the record of what was mailed and what came back. An exported list
+carries its do-not-contact marks and, for each record, the source it came from and that
+source's terms.
 
 ## 8. System requirements
 
@@ -222,8 +255,6 @@ who does not contribute would not see the pool. Kept here as an idea only.
 
 ## 12. Open questions
 
-- Is the first audience other businesses, or homeowners? Mailing consumers brings
-  privacy rules that mailing businesses does not.
 - How good is the open business directory for the trades that matter? To be measured
   against the California licence list before it is relied on.
 - Are phone responses tracked today, and do results reach as far as the sale?
