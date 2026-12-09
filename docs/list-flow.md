@@ -28,6 +28,36 @@ flow. The PRD's FR-3 and FR-4 are the requirement; this is how it is met.*
 Steps 1 to 3 cost nothing and fetch nothing. The owner's yes at step 3 is what starts
 the download.
 
+## The queue
+
+What is downloaded does not go straight into a campaign. It goes into a queue and moves
+through it one stage at a time. A campaign only ever receives records that reached the
+end.
+
+```
+downloaded ─► queued ─► deduplicated ─► cleaned ─► filtered ─► ready ─► pushed into the campaign
+                              │             │           │
+                              └─────────────┴───────────┴──► set aside, with the reason
+```
+
+| Stage | What is done | Steps below |
+|---|---|---|
+| Queued | The fetched records are held, untouched, as they arrived | 5–6 |
+| Deduplicated | One business, one contact; a business already held is matched, not added again | 7 |
+| Cleaned | Malformed, closed, and doubtful records are set aside | 8 |
+| Filtered | Do-not-contact, the owner's exclusions, and the post office's address check unless the owner declined it | 8, 10 |
+| Ready | What is left is the list; the owner is shown the counts | 9, 11 |
+| Pushed into the campaign | The ready list becomes the campaign's audience, for the owner to approve | 12 |
+
+Three rules hold at every stage:
+
+- **A record moves forward or is set aside; it is never dropped silently.** Each
+  set-aside record keeps the stage it stopped at and the reason.
+- **Nothing skips a stage.** A record cannot be pushed into a campaign without passing
+  every stage before it.
+- **The queue can be looked at.** At any moment the guide can say how many records are
+  at each stage and how many were set aside, and why.
+
 ---
 
 ## 1. Ask
@@ -41,7 +71,7 @@ these is answered, and it asks for whichever is missing.
 | Where? | A city, a radius around a point, or postcodes. |
 | How many, or what monthly budget? | Decides how far the list has to stretch. |
 | Who to leave out? | Chains, existing customers, anyone who asked not to be contacted. |
-| Check addresses with the post office? | Costs money per address; saves wasted postage. |
+| Check addresses with the post office? | Recommended, and the default. Costs money per address; saves wasted postage. The owner can decline. |
 
 ## 2. Translate
 
@@ -147,7 +177,14 @@ start, so that adding more owners later does not mean rebuilding this step.
 
 ## 10. Check
 
-If the owner asked for it, addresses are checked with the post office before mailing.
+Addresses are checked with the post office before mailing. This is the guide's
+recommendation and the default: check, then send. An owner who would sooner just mail
+can skip it, and the guide says plainly that it thinks that is a mistake and why.
+
+- The check runs last in the filtered stage, after the free filters have removed
+  everything they can, so only records that would otherwise be mailed are paid for.
+- If it is skipped, that choice is kept in the campaign record, and the readout counts
+  the returned cards against it.
 
 - The check is run on the selected list only, never on the whole database.
 - The guide states the cost before running it and what skipping it is likely to waste.

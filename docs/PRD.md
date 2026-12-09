@@ -163,9 +163,10 @@ are not in the first version.
 **FR-4 Cleaning the list.** One business, one contact. Duplicates are removed. Anyone
 marked do not contact is never mailed, and that mark survives deletion of the contact.
 A record that is malformed, marked closed, or a duplicate is set aside with its reason,
-so the owner sees why the count fell. Addresses are checked with the post office when
-the owner asks for it; the guide says what the check costs and what skipping it is
-likely to waste.
+so the owner sees why the count fell. Addresses are checked with the post office before
+mailing. That is the guide's recommendation and the default: check, then send. The
+guide says what the check costs and what skipping it is likely to waste; an owner who
+still prefers to just mail can decline it.
 
 **FR-5 The card.** The guide writes the offer and designs the card as a template: a
 front, a back, and a record of the hypothesis and what each choice rests on. The owner
