@@ -245,6 +245,9 @@ source's terms.
 - **SR-4** The site requires a login.
 - **SR-5** Built on what exists: the contact database, the list adapters, the design
   templates, the approval screen, and the print connection.
+- **SR-6** The guide's model sits behind one interface. Anthropic's models are the
+  first; other providers are added later without changing the conversation, the
+  service functions, or the approval.
 
 ## 9. Done means
 
