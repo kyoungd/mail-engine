@@ -18,6 +18,7 @@ import re
 import time
 import urllib.request
 import warnings
+from uuid import UUID
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -202,7 +203,7 @@ def test_full_funnel_journey(owner_url, readonly_url, applied_migrations):
     assert _scalar(readonly_url, "select status from waves where id = %s", (wave_id,)) == "sent"
 
     # 7b. the seed fired but stays out of the metrics (FR-7) ---------------------
-    dash = get_wave_dashboard(wave_id)
+    dash = get_wave_dashboard(UUID(wave_id))
     assert sum(v.pieces for v in dash.by_variant) == 4  # seed piece excluded from the denominator
 
     # 8. verify against Lob itself -----------------------------------------------

@@ -18,12 +18,19 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from domain.errors import ValidationError
+from domain.types import TextDelta
+from guide.loop import PaneChange, SayEnd, ToolStarted, close_sitting, say
+from seams.anthropic_model import AnthropicModel
+from seams.card_renderer import CardRenderer, ChromeRenderer, find_chrome
+from seams.model import ModelClient
+from service.campaigns import conversation, latest_pane, start_campaign
+from service.cards import read_card_side
 from jobs.drop import run_drops
 from service.contacts import (
     load_list,
@@ -48,6 +55,9 @@ from service.queries import (
     list_variants,
     list_waves,
     search_contacts,
+    get_business,
+    get_campaign,
+    list_all_campaigns,
 )
 from seams.print_api import PrintApi
 from service.waves import (
@@ -79,6 +89,19 @@ def _proof_client() -> PrintApi:
             "address_zip": os.environ["LOB_FROM_ZIP"],
         },
     )
+
+
+def _guide_model() -> ModelClient:
+    """The model the guide talks to. Injected as a dependency so tests substitute a
+    scripted fake (no network, no spend)."""
+    import anthropic
+
+    return AnthropicModel(anthropic.Anthropic(), model=os.environ["GUIDE_MODEL"])
+
+
+def _card_renderer() -> CardRenderer | None:
+    chrome = find_chrome()
+    return ChromeRenderer(chrome) if chrome else None
 
 
 app = FastAPI(title="Mail Engine")
@@ -301,6 +324,90 @@ def api_resolve_orphans():
 @app.get("/")
 def home():
     return RedirectResponse("/waves")
+
+
+@app.get("/campaigns")
+def ui_campaigns(request: Request):
+    return templates.TemplateResponse(
+        request, "campaigns.html", {"campaigns": list_all_campaigns()}
+    )
+
+
+@app.post("/campaigns")
+def ui_start_campaign(business: str = Form(...), name: str = Form(...)):
+    return RedirectResponse(f"/campaigns/{start_campaign(business, name)}", status_code=303)
+
+
+@app.get("/campaigns/{campaign_id}")
+def ui_campaign(request: Request, campaign_id: UUID):
+    campaign = get_campaign(campaign_id)
+    return templates.TemplateResponse(
+        request,
+        "campaign.html",
+        {
+            "campaign": campaign,
+            "business": get_business(campaign.business_id),
+            "messages": conversation(campaign_id),
+            "pane": latest_pane(campaign_id),
+        },
+    )
+
+
+def _sse(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+@app.post("/campaigns/{campaign_id}/say")
+def ui_say(
+    campaign_id: UUID,
+    text: str = Form(...),
+    model: ModelClient = Depends(_guide_model),
+    renderer: CardRenderer | None = Depends(_card_renderer),
+):
+    """The guide's reply as server-sent events: text as it is written, a line when a
+    tool starts, and a pane change. A refusal arrives as an `error` event."""
+    get_campaign(campaign_id)
+
+    def stream():
+        try:
+            for event in say(campaign_id, text, model, renderer=renderer):
+                if isinstance(event, TextDelta):
+                    yield _sse("text", {"text": event.text})
+                elif isinstance(event, ToolStarted):
+                    yield _sse("tool", {"name": event.name})
+                elif isinstance(event, PaneChange):
+                    yield _sse("pane", event.pane)
+                elif isinstance(event, SayEnd):
+                    yield _sse(
+                        "end",
+                        {
+                            "input_tokens": event.usage.input_tokens,
+                            "output_tokens": event.usage.output_tokens,
+                            "cache_read_tokens": event.usage.cache_read_tokens,
+                            "cache_write_tokens": event.usage.cache_write_tokens,
+                        },
+                    )
+        except ValidationError as refusal:
+            yield _sse("error", {"code": refusal.code, "detail": str(refusal)})
+
+    return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+@app.post("/campaigns/{campaign_id}/done")
+def ui_done(campaign_id: UUID, model: ModelClient = Depends(_guide_model)):
+    close_sitting(campaign_id, model)
+    return RedirectResponse(f"/campaigns/{campaign_id}", status_code=303)
+
+
+@app.get("/campaigns/{campaign_id}/pane/card/{card_name}/{side}")
+def ui_pane_card(campaign_id: UUID, card_name: str, side: str):
+    """One side of a card as its own document, sandboxed: a card is never a live
+    document in the signed-in page's origin."""
+    html = read_card_side(campaign_id, card_name, side)
+    return HTMLResponse(
+        html.replace("{{mailer_code}}", _PREVIEW_MAILER_CODE),
+        headers={"Content-Security-Policy": "sandbox"},
+    )
 
 
 @app.get("/pipeline")

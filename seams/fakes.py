@@ -13,8 +13,9 @@ from typing import Any
 from uuid import UUID
 
 from domain.enums import EventSource
-from domain.types import Event
+from domain.types import Event, TextDelta, ToolCall, ToolSpec, Turn, TurnEnd
 from seams.address_verifier import AddressVerificationError, VerificationResult
+from seams.card_renderer import RenderResult
 from seams.print_api import ProofResult, SubmissionResult
 from seams.snapshot_inbox import InboxObject
 from seams.token_registry import TokenRegistryError
@@ -34,6 +35,7 @@ class FakePrintApi:
         self.fail_after = fail_after
         self.cost_cents = cost_cents
         self.printed: dict[str, SubmissionResult] = {}
+        self.creatives: dict[str, dict[str, Any]] = {}
         self.submit_calls = 0
         self.proof_calls = 0
 
@@ -47,6 +49,7 @@ class FakePrintApi:
         self.submit_calls += 1
         result = SubmissionResult(external_id=f"lob_{mailer_code}", cost_cents=self.cost_cents)
         self.printed[mailer_code] = result
+        self.creatives[mailer_code] = creative
         return result
 
     def render_proof(self, creative: dict[str, Any]) -> ProofResult:
@@ -71,6 +74,54 @@ class FakePrintApi:
             external_id=data.get("id"),
             payload={"mailer_code": data["mailer_code"]},
         )
+
+
+@dataclass
+class FakeReply:
+    text: str
+    calls: list[ToolCall] = field(default_factory=list)
+
+
+class FakeModel:
+    """Follows a script: one FakeReply per call to run_turn, in order. Records what it
+    was sent. Fails loudly when the script runs out, so a test that makes one more
+    model call than it meant to cannot pass by accident."""
+
+    def __init__(self, script: list[FakeReply]) -> None:
+        self.script = list(script)
+        self.sent: list[tuple[str, list[Turn], list[ToolSpec]]] = []
+
+    def run_turn(
+        self, system: str, turns: list[Turn], tools: list[ToolSpec]
+    ) -> Iterator[TextDelta | ToolCall | TurnEnd]:
+        assert len(self.sent) < len(self.script), "the FakeModel's script ran out"
+        reply = self.script[len(self.sent)]
+        self.sent.append((system, list(turns), list(tools)))
+        if reply.text:
+            yield TextDelta(reply.text)
+        yield from reply.calls
+        yield TurnEnd(
+            stop="tool" if reply.calls else "end",
+            blocks=[
+                {"type": "text", "text": reply.text, "fake_reply": len(self.sent)},
+                *(
+                    {"type": "tool_use", "id": call.id, "name": call.name, "input": call.input}
+                    for call in reply.calls
+                ),
+            ],
+        )
+
+
+class FakeRenderer:
+    """Returns what it is told for a side's HTML; a side it was not told about fits."""
+
+    def __init__(self, results: dict[str, RenderResult]) -> None:
+        self.results = results
+        self.calls: list[tuple[str, float, float]] = []
+
+    def render(self, html: str, width_in: float, height_in: float) -> RenderResult:
+        self.calls.append((html, width_in, height_in))
+        return self.results.get(html, RenderResult(png=b"", overflows=False))
 
 
 @dataclass

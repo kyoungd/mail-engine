@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .chat-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
+  @media (max-width: 900px) { .chat-layout { grid-template-columns: 1fr; } }
+  #conversation { max-height: 65vh; overflow-y: auto; padding-right: .5rem; }
+  .message { white-space: pre-wrap; margin: 0 0 1rem; padding: .6rem .8rem; border-radius: .4rem; }
+  .message.owner { background: #eef3fb; }
+  .message.guide { background: #f6f6f4; }
+  .message.note { color: #666; font-size: .85rem; padding: 0 .8rem; margin: -.5rem 0 .6rem; }
+  .sitting { color: #666; font-size: .8rem; text-align: center; margin: 1rem 0; }
+  .card-frame { width: 444px; height: 300px; overflow: hidden; border: 1px solid #999; margin-bottom: 1rem; }
+  .card-frame iframe { width: 888px; height: 600px; border: 0; transform: scale(.5); transform-origin: top left; }
+</style>
+
+<hgroup>
+  <h1>{{ campaign.name }}</h1>
+  <p>{{ business.name }} &middot; {{ campaign.status }}</p>
+</hgroup>
+
+<div class="chat-layout">
+  <section>
+    <div id="conversation">
+      {% set ns = namespace(sitting=0) %}
+      {% for message in messages %}
+        {% if message.sitting != ns.sitting %}
+          {% if ns.sitting %}<p class="sitting">&mdash; a later visit &mdash;</p>{% endif %}
+          {% set ns.sitting = message.sitting %}
+        {% endif %}
+        {% if message.text %}<p class="message {{ message.role }}">{{ message.text }}</p>{% endif %}
+      {% endfor %}
+    </div>
+    <form id="say" method="post" action="/campaigns/{{ campaign.id }}/say">
+      <textarea name="text" rows="3" placeholder="Type to the guide" required></textarea>
+      <button type="submit">Send</button>
+    </form>
+    <form method="post" action="/campaigns/{{ campaign.id }}/done">
+      <button type="submit" class="secondary">Done for today</button>
+    </form>
+  </section>
+
+  <section id="pane" data-campaign="{{ campaign.id }}"
+           data-pane='{{ (pane or {}) | tojson }}'>
+    <p id="pane-empty">Nothing to show yet. The card appears here once the guide has one.</p>
+  </section>
+</div>
+
+<script src="/static/chat.js"></script>
+{% endblock %}

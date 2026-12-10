@@ -137,3 +137,110 @@ def test_parse_webhook_rejects_bad_signature_and_stale_timestamp():
     raw, headers = _signed(_webhook_body("postcard.processed_for_delivery"), ts=stale)
     with pytest.raises(BadWebhookSignature):
         client.parse_webhook(raw, headers)
+
+
+QR_CREATIVE = {
+    "front": "<h1>f</h1>",
+    "back": "b",
+    "size": "6x9",
+    "qr": {"side": "back", "width_in": 1.2, "x_in": 0.6, "y_in": 4.4},
+    "landing_url": "https://acme.pages.example/{{mailer_code}}",
+}
+
+
+def test_submit_with_a_qr_block_sends_the_cards_own_address():
+    calls = []
+    _client(calls).submit_piece("k7m2xq3vhp", QR_CREATIVE, RECIPIENT)
+    (_, payload, _), = calls
+    assert payload["qr_code"]["redirect_url"] == "https://acme.pages.example/k7m2xq3vhp"
+
+
+def test_two_cards_get_two_addresses():
+    calls = []
+    client = _client(calls)
+    client.submit_piece("k7m2xq3vhp", QR_CREATIVE, RECIPIENT)
+    client.submit_piece("b4n8wd2rtz", QR_CREATIVE, RECIPIENT)
+    addresses = [payload["qr_code"]["redirect_url"] for _, payload, _ in calls]
+    assert addresses == [
+        "https://acme.pages.example/k7m2xq3vhp",
+        "https://acme.pages.example/b4n8wd2rtz",
+    ]
+
+
+def test_the_qr_block_and_landing_url_are_not_sent_as_they_are():
+    calls = []
+    _client(calls).submit_piece("k7m2xq3vhp", QR_CREATIVE, RECIPIENT)
+    (_, payload, _), = calls
+    assert "qr" not in payload
+    assert "landing_url" not in payload
+
+
+def test_submit_without_a_qr_block_is_identical_to_today():
+    calls = []
+    _client(calls).submit_piece("k7m2xq3vhp", {"front": "<h1>f</h1>", "back": "b"}, RECIPIENT)
+    (_, payload, _), = calls
+    assert set(payload) == {
+        "to", "from", "front", "back", "size", "mail_type", "use_type",
+        "merge_variables", "metadata",
+    }
+
+
+def test_a_qr_block_with_no_landing_url_sends_no_qr_code():
+    calls = []
+    creative = {k: v for k, v in QR_CREATIVE.items() if k != "landing_url"}
+    _client(calls).submit_piece("k7m2xq3vhp", creative, RECIPIENT)
+    (_, payload, _), = calls
+    assert "qr_code" not in payload
+
+
+def test_a_proof_with_a_qr_block_uses_the_sample_code():
+    calls = []
+
+    def transport(url, body, headers):
+        calls.append((url, json.loads(body), headers))
+        return {"id": "psc_proof", "url": "https://lob-proofs.test/psc_proof.pdf"}
+
+    LobPrintApi("test_key", FROM, transport=transport).render_proof(QR_CREATIVE)
+    (_, payload, _), = calls
+    sample = payload["merge_variables"]["mailer_code"]
+    assert payload["qr_code"]["redirect_url"] == f"https://acme.pages.example/{sample}"
+
+
+def test_a_proof_without_a_qr_block_is_identical_to_today():
+    calls = []
+
+    def transport(url, body, headers):
+        calls.append((url, json.loads(body), headers))
+        return {"id": "psc_proof", "url": "https://lob-proofs.test/psc_proof.pdf"}
+
+    LobPrintApi("test_key", FROM, transport=transport).render_proof(
+        {"front": "f", "back": "b", "size": "6x9"}
+    )
+    (_, payload, _), = calls
+    assert set(payload) == {
+        "to", "from", "front", "back", "size", "mail_type", "use_type", "merge_variables",
+    }
+
+
+def test_the_fake_printer_records_the_creative_it_was_given():
+    from seams.fakes import FakePrintApi
+
+    fake = FakePrintApi()
+    fake.submit_piece("k7m2xq3vhp", QR_CREATIVE, RECIPIENT)
+    assert fake.creatives["k7m2xq3vhp"] == QR_CREATIVE
+
+
+def test_the_qr_code_is_placed_from_the_top_left_corner_in_inches():
+    """Pinned from a real proof on the test key, 2026-12-10: with `position: relative`
+    the printer measures `top` and `left` from the top-left corner of the side."""
+    calls = []
+    _client(calls).submit_piece("k7m2xq3vhp", QR_CREATIVE, RECIPIENT)
+    (_, payload, _), = calls
+    assert payload["qr_code"] == {
+        "position": "relative",
+        "redirect_url": "https://acme.pages.example/k7m2xq3vhp",
+        "width": "1.2",
+        "top": "4.4",
+        "left": "0.6",
+        "pages": "back",
+    }

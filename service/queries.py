@@ -284,7 +284,7 @@ def list_variants() -> list[Variant]:
 _BUSINESS_COLS = "id, name, page_name, phone_e164, web_address, licence, town, created_at"
 _CAMPAIGN_COLS = (
     "id, business_id, name, status, question, response_mode, customer_worth_cents, "
-    "folder, created_at"
+    "folder, created_at, fit_warning"
 )
 
 
@@ -299,6 +299,7 @@ def _campaign(row) -> Campaign:
     return Campaign(
         id=row[0], business_id=row[1], name=row[2], status=row[3], question=row[4],
         response_mode=row[5], customer_worth_cents=row[6], folder=row[7], created_at=row[8],
+        fit_warning=row[9],
     )
 
 
@@ -344,6 +345,20 @@ def list_campaigns(business_id: UUID) -> list[Campaign]:
                 (business_id,),
             )
             return [_campaign(r) for r in cur.fetchall()]
+
+
+def list_all_campaigns() -> list[tuple[Campaign, str]]:
+    """Every campaign with its business's name, newest first."""
+    columns = ", ".join(f"c.{column.strip()}" for column in _CAMPAIGN_COLS.split(","))
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                sql.SQL(
+                    "select {}, b.name from campaigns c join businesses b "
+                    "on b.id = c.business_id order by c.created_at desc, c.id"
+                ).format(sql.SQL(columns))  # type: ignore[arg-type]
+            )
+            return [(_campaign(r), r[len(r) - 1]) for r in cur.fetchall()]
 
 
 def search_contacts(q: str, limit: int = 50) -> list[ContactSummary]:

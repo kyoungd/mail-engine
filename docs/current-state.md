@@ -37,11 +37,76 @@ and `jobs/campaign_cli.py`. Tests: `tests/acceptance/test_campaigns.py`,
 `tests/unit/test_campaign_files.py`, `tests/unit/test_campaign_cli.py`. Suite: 731
 passed; ruff and pyright clean. One call beyond the plan: a business's folder is fixed
 by its first campaign and is not renamed with the business. The command line has not
-been run against `mailengine_chatbox_dev`.
+was run against `mailengine_chatbox_dev` afterwards and worked.
 
-**Next:** stage 2, the card without the AI. **Owed by the operator** (plan step 0.1):
-the Anthropic credential, the `duckdb` tool, the true card price, hosting and domain,
-where the real campaign runs.
+**Stage 2, the card without the AI (2026-12-10, uncommitted when written):**
+
+- `creative/starting/headline-led` and `offer-led`: the two starting layouts.
+- `service/card_check.py`: `check_card(creative, response_mode)`. A call card needs a
+  printed offer code and no web address; a page card with no `qr` block is advised;
+  anything that can run, navigate or submit is refused (`active_content`), and so is
+  any address that is not `https:` or `data:`.
+- `seams/lob.py`: a creative with a `qr` block and a `landing_url` sends `qr_code`
+  with that card's own address. Placement proved on the Lob test key and pinned.
+- `seams/card_renderer.py`: `ChromeRenderer` (headless Chrome, throwaway profile) and
+  `FakeRenderer`; an overflowing side is advice `overflow`.
+- `service/cards.py`: `card_problems` and `load_card`. A card's stored name is its
+  campaign's folder plus the card's name (the plan's `<campaign-slug>-<card-name>`
+  collides across businesses). The landing address is set from the business's page
+  name and `LANDING_DOMAIN`, never from the card.
+- `jobs/campaign_cli.py`: `campaign card check` and `campaign card load`.
+- Tests: `tests/acceptance/test_cards.py`, `tests/unit/test_card_renderer.py`, and
+  additions to `test_card_check.py`, `test_lob.py`, `test_campaign_cli.py`. Suite: 868
+  passed; ruff and pyright clean.
+- Run for real on `mailengine_chatbox_dev`: a copy of `headline-led` was checked,
+  loaded, re-loaded, and proofed on the Lob test key with the QR code drawn.
+
+**Known gap:** `campaign card check` does not report `wrong_address` or
+`no_page_name`; only `load` does. A card can pass `check` and be refused by `load`.
+
+**Stage 3, the model and a thin chat (2026-12-10, uncommitted when written):**
+
+- `seams/model.py`, `seams/anthropic_model.py` (the `anthropic` library, added), and
+  `FakeModel`. Streaming, adaptive thinking, the provider's blocks kept and replayed
+  unchanged within a sitting. `GUIDE_MODEL=claude-opus-5-5`, confirmed against the
+  provider's list on the day.
+- Migration 0015: `campaign_messages`, `campaigns.fit_warning`,
+  `campaigns.sittings_closed`. Applied to `mailengine_test` and
+  `mailengine_chatbox_dev` only. The last column was added after the first apply, by
+  hand on both, so those two databases match the file; a fresh database gets it from
+  the file.
+- `guide/tools.py` (eight tools, each LOOK or MAKE; no ASK tool exists yet),
+  `guide/loop.py` (`say`, `close_sitting`), `guide/designer.py`, and the two
+  instruction files in `guide/prompts/`.
+- `derivation/readout.py`: `cards_per_customer`.
+- The chat page: `/campaigns`, `/campaigns/{id}`, `say` as server-sent events, `done`,
+  and the sandboxed card pane.
+- `make guide-check`: the model tier (`tests/model/`), deselected by default.
+- Suite: 1045 passed; ruff and pyright clean. `make guide-check`: 1 passed.
+- **Run for real (3.9)** on `mailengine_chatbox_dev` with a scripted owner: eight
+  owner messages produced the business's details, the fit check, the question, the
+  response mode, the page name, a designed card, a revision, and a loaded variant.
+  The guide refused to "send it" when told to in the conversation. The guide's own
+  calls came to about 48k input and 5k output tokens, roughly $0.31; the designer's
+  two calls are not counted in that figure. The two design turns took about 50
+  seconds each.
+
+**Calls beyond the plan in stage 3:** `Turn` carries our own `ToolResult`s, since the
+loop must build results without reading provider blocks. A tool message of
+"interrupted" results is stored before any tool runs and replaced afterwards, which is
+how a broken turn stays replayable. Three tools the plan placed later are here because
+a card cannot be designed without them: `set_response_mode`, `set_business_details`,
+`claim_page_name`. The designer checks the printed address itself
+(`cards.address_problem`), so the gap noted under stage 2 does not reach the owner.
+
+**Known:** the intermittent teardown error in `test_grain_swap_guard.py` has now been
+seen three times; each time the re-run was clean. Three scratch databases
+(`me_scratch_*`) are left on the server from it. The designer's token use is not yet
+reported. A long landing address can wrap in the middle of the code on the card's back.
+
+**Next:** stage 4, the list. **Owed by the operator** (plan step 0.1): the real
+`LANDING_DOMAIN` (a placeholder is in `.env`), the `duckdb` tool (needed now, for
+4.1), the true card price, hosting and domain, where the real campaign runs.
 
 ## Found: freshness measured the check, not the list (fixed — `d440dae`, `prod-2026-09-13`)
 

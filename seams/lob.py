@@ -4,6 +4,11 @@ decision record: docs/decisions.md). Stdlib HTTP only — no new dependencies.
 - submit: POST /v1/postcards, Basic auth (key as username), `Idempotency-Key` header =
   our mailer code (the resumability guarantee), mailer code also in metadata +
   merge_variables so webhooks and creative can both carry it.
+- QR code: a creative with a `qr` block and a `landing_url` sends a `qr_code` object.
+  The printer draws it; `redirect_url` is that card's own landing address. Proved on
+  the test key 2026-12-10: a per-card address is accepted, and with
+  `position: relative` the `top` and `left` are inches from the top-left corner of
+  the full-bleed side.
 - webhooks: HMAC-SHA256 over f"{timestamp}.{raw body}", headers Lob-Signature +
   Lob-Signature-Timestamp, 5-minute tolerance. postcard.processed_for_delivery is the
   delivery proxy (USPS never scans a postcard into the mailbox); other tracking events
@@ -67,6 +72,21 @@ def _truncate_name(name: str, limit: int = 40) -> str:
     return cut.rstrip()
 
 
+def _qr_code(creative: dict[str, Any], mailer_code: str) -> dict[str, Any] | None:
+    qr = creative.get("qr")
+    landing_url = creative.get("landing_url")
+    if not qr or not landing_url:
+        return None
+    return {
+        "position": "relative",
+        "redirect_url": landing_url.replace("{{mailer_code}}", mailer_code),
+        "width": str(qr["width_in"]),
+        "top": str(qr["y_in"]),
+        "left": str(qr["x_in"]),
+        "pages": qr["side"],
+    }
+
+
 class LobPrintApi:
     def __init__(
         self,
@@ -105,6 +125,9 @@ class LobPrintApi:
             "merge_variables": {"mailer_code": mailer_code},
             "metadata": {"mailer_code": mailer_code},
         }
+        qr_code = _qr_code(creative, mailer_code)
+        if qr_code:
+            payload["qr_code"] = qr_code
         auth = base64.b64encode(f"{self.api_key}:".encode()).decode()
         headers = {
             "Authorization": f"Basic {auth}",
@@ -137,6 +160,9 @@ class LobPrintApi:
             "use_type": "marketing",
             "merge_variables": {"mailer_code": _PROOF_MAILER_CODE},
         }
+        qr_code = _qr_code(creative, _PROOF_MAILER_CODE)
+        if qr_code:
+            payload["qr_code"] = qr_code
         auth = base64.b64encode(f"{self.api_key}:".encode()).decode()
         headers = {
             "Authorization": f"Basic {auth}",

@@ -52,6 +52,12 @@ integration: ## Read-only pins vs live cross-repo seams (skips what isn't runnin
 	@set -a && . ./.env && set +a && \
 		uv run pytest -m integration tests/integration -v $${STRICT:+--integration-strict}
 
+guide-check: ## The guide vs the real model (spends a little; skips if unconfigured; STRICT=1 fails on skips)
+	@set -a && . ./.env && set +a && \
+		export OWNER_DATABASE_URL="$${OWNER_DATABASE_URL%/*}/mailengine_test" \
+		       READONLY_DATABASE_URL="$${READONLY_DATABASE_URL%/*}/mailengine_test" && \
+		STRICT=$(STRICT) uv run pytest -m model tests/model -v -rs
+
 seed-contacts: ## Upsert founder seed addresses from config/seeds.json (idempotent)
 	@set -a && . ./.env && set +a && $(DBSWITCH)uv run python -m jobs.seed_cli
 

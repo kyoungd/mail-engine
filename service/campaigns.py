@@ -13,16 +13,22 @@ split the lessons file.
 import os
 import re
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import psycopg
 from psycopg import errors as pg_errors
 from psycopg import sql
+from psycopg.types.json import Json
 
 from db.session import transaction
 from domain.errors import ValidationError
 from domain.phone import to_e164
+from domain.types import Message, ToolResult, Turn
 
 STATE_FILE = "current-state.md"
 BUSINESS_FILE = "business.md"
@@ -36,6 +42,7 @@ _BUSINESS_COLUMNS = {
     "town": "town",
 }
 _RESPONSE_MODES = ("page", "call", "both")
+_ROLES = ("owner", "guide", "tool")
 
 
 def slug(text: str) -> str:
@@ -305,3 +312,213 @@ def append_lesson(business_id: UUID, line: str) -> None:
         with conn.cursor() as cur:
             path = _business_path(cur, business_id)
     _append_line(path, line)
+
+
+
+def _require_campaign(cur, campaign_id: UUID) -> None:
+    cur.execute("select 1 from campaigns where id = %s", (campaign_id,))
+    if cur.fetchone() is None:
+        raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+
+
+def open_sitting(campaign_id: UUID) -> int:
+    """The number of the next sitting: one past the last sitting that has a message.
+    Nothing is written, so a sitting nobody spoke in is not used up."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            _require_campaign(cur, campaign_id)
+            cur.execute(
+                "select coalesce(max(sitting), 0) + 1 from campaign_messages "
+                "where campaign_id = %s",
+                (campaign_id,),
+            )
+            row = cur.fetchone()
+            assert row is not None
+            return row[0]
+
+
+def append_message(
+    campaign_id: UUID,
+    sitting: int,
+    role: str,
+    text: str = "",
+    blocks: list[dict[str, Any]] | None = None,
+    pane: dict[str, Any] | None = None,
+) -> int:
+    """`text` is what the owner saw. `blocks` is what the model needs to continue: the
+    provider's content for a guide message, our own results for a tool message."""
+    if role not in _ROLES:
+        raise ValidationError("bad_role", f"{role!r} is not one of {', '.join(_ROLES)}")
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            _require_campaign(cur, campaign_id)
+            cur.execute(
+                "insert into campaign_messages (campaign_id, sitting, role, text, blocks, pane) "
+                "values (%s, %s, %s, %s, %s, %s) returning id",
+                (
+                    campaign_id, sitting, role, text,
+                    None if blocks is None else Json(blocks),
+                    None if pane is None else Json(pane),
+                ),
+            )
+            row = cur.fetchone()
+            assert row is not None
+            return row[0]
+
+
+def sitting_turns(campaign_id: UUID, sitting: int) -> list[Turn]:
+    """One sitting, as the model must be sent it."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select role, text, blocks from campaign_messages "
+                "where campaign_id = %s and sitting = %s order by id",
+                (campaign_id, sitting),
+            )
+            rows = cur.fetchall()
+    return [
+        Turn(
+            role=role,
+            results=tuple(
+                ToolResult(r["call_id"], r["content"], r.get("is_error", False))
+                for r in blocks or []
+            ),
+        )
+        if role == "tool"
+        else Turn(role=role, text=text, blocks=blocks)
+        for role, text, blocks in rows
+    ]
+
+
+def conversation(campaign_id: UUID) -> list[Message]:
+    """Every sitting, as the owner saw it: what was said, without the tool traffic."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select id, sitting, role, text, pane, created_at from campaign_messages "
+                "where campaign_id = %s and role <> 'tool' order by id",
+                (campaign_id,),
+            )
+            return [
+                Message(id=r[0], sitting=r[1], role=r[2], text=r[3], pane=r[4], created_at=r[5])
+                for r in cur.fetchall()
+            ]
+
+
+def set_tool_results(
+    message_id: int, results: list[dict[str, Any]], pane: dict[str, Any] | None = None
+) -> None:
+    """Replace a tool message's results. The loop stores a tool message of
+    "interrupted" results before any tool runs and replaces it when they finish, so a
+    turn that dies in between still leaves a sitting the model can be sent."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "update campaign_messages set blocks = %s, pane = %s "
+                "where id = %s and role = 'tool'",
+                (Json(results), None if pane is None else Json(pane), message_id),
+            )
+            if cur.rowcount == 0:
+                raise ValidationError("no_message", f"no tool message {message_id}")
+
+
+def latest_pane(campaign_id: UUID) -> dict[str, Any] | None:
+    """What the pane was last told to show."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select pane from campaign_messages where campaign_id = %s "
+                "and pane is not null order by id desc limit 1",
+                (campaign_id,),
+            )
+            row = cur.fetchone()
+    return row[0] if row else None
+
+
+def sitting_state(campaign_id: UUID) -> tuple[int, datetime | None, int]:
+    """The last sitting with a message (0 if none), when its last message was written,
+    and the number up to which sittings are closed."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select c.sittings_closed, m.sitting, m.created_at from campaigns c "
+                "left join lateral (select sitting, created_at from campaign_messages "
+                "  where campaign_id = c.id order by id desc limit 1) m on true "
+                "where c.id = %s",
+                (campaign_id,),
+            )
+            row = cur.fetchone()
+    if row is None:
+        raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+    return row[1] or 0, row[2], row[0]
+
+
+def mark_sitting_closed(campaign_id: UUID, sitting: int) -> None:
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "update campaigns set sittings_closed = greatest(sittings_closed, %s) "
+                "where id = %s",
+                (sitting, campaign_id),
+            )
+            if cur.rowcount == 0:
+                raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+
+
+@contextmanager
+def campaign_lock(campaign_id: UUID) -> Iterator[None]:
+    """One conversation turn at a time for a campaign. Held on its own connection for
+    as long as the turn runs; a second taker is refused, not queued."""
+    url = os.environ.get("OWNER_DATABASE_URL")
+    if not url:
+        raise RuntimeError("OWNER_DATABASE_URL is not set")
+    with psycopg.connect(url, autocommit=True) as conn:
+        row = conn.execute(
+            "select pg_try_advisory_lock(hashtextextended(%s, 0))", (str(campaign_id),)
+        ).fetchone()
+        if row is None or not row[0]:
+            raise ValidationError("busy", "the guide is still answering the last message")
+        try:
+            yield
+        finally:
+            conn.execute(
+                "select pg_advisory_unlock(hashtextextended(%s, 0))", (str(campaign_id),)
+            )
+
+
+def record_fit_check(
+    campaign_id: UUID, worth_cents: int, question: str, warning: str | None = None
+) -> None:
+    """The fit check's outcome, written together: what a customer is worth, the
+    campaign's question, and a warning the owner chose to go past (or none)."""
+    if worth_cents <= 0:
+        raise ValidationError("bad_worth", "a customer's worth must be more than zero")
+    if not question or not question.strip():
+        raise ValidationError("empty_question", "a campaign's question cannot be empty")
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "update campaigns set customer_worth_cents = %s, question = %s, "
+                "fit_warning = %s where id = %s",
+                (worth_cents, question, warning or None, campaign_id),
+            )
+            if cur.rowcount == 0:
+                raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+
+
+def start_campaign(business_name: str, campaign_name: str) -> UUID:
+    """A draft campaign for the business of that name, which is created if no business
+    has it yet. What the chat page's "start a campaign" form does."""
+    business_name = business_name.strip()
+    if not business_name:
+        raise ValidationError("bad_name", "the business needs a name")
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select id from businesses where lower(name) = lower(%s) "
+                "order by created_at limit 1",
+                (business_name,),
+            )
+            row = cur.fetchone()
+    business_id = row[0] if row else create_business(business_name)
+    return create_campaign(business_id, campaign_name.strip())

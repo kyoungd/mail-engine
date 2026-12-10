@@ -4,18 +4,29 @@ Thin: parse, call the verb, print."""
 import argparse
 from uuid import UUID
 
+from seams.card_renderer import CardRenderer, ChromeRenderer, find_chrome
 from service.campaigns import create_business, create_campaign
+from service.cards import card_problems, load_card
 from service.queries import get_campaign
+
+
+def _renderer() -> CardRenderer | None:
+    chrome = find_chrome()
+    return ChromeRenderer(chrome) if chrome else None
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Add a business, add a campaign, or show a campaign.",
+        description="Add a business, add or show a campaign, check or load a card.",
         epilog=(
             "examples:\n"
             '  python -m jobs.campaign_cli business add "Acme Plumbing" --town Burbank\n'
             '  python -m jobs.campaign_cli campaign add <business-id> "Spring Push"\n'
-            "  python -m jobs.campaign_cli campaign show <campaign-id>"
+            "  python -m jobs.campaign_cli campaign show <campaign-id>\n"
+            "  python -m jobs.campaign_cli campaign card check <campaign-id> <card-name>\n"
+            "  python -m jobs.campaign_cli campaign card load <campaign-id> <card-name>\n\n"
+            "A card is the folder cards/<card-name>/ in the campaign's folder. `check` exits "
+            "1 when the card is refused."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -35,6 +46,11 @@ def main(argv: list[str] | None = None) -> int:
     campaign_add.add_argument("name")
     campaign_show = campaign.add_parser("show")
     campaign_show.add_argument("campaign_id", type=UUID)
+    card = campaign.add_parser("card").add_subparsers(dest="card_verb", required=True)
+    for card_verb in ("check", "load"):
+        card_parser = card.add_parser(card_verb)
+        card_parser.add_argument("campaign_id", type=UUID)
+        card_parser.add_argument("card_name")
 
     args = parser.parse_args(argv)
 
@@ -42,6 +58,17 @@ def main(argv: list[str] | None = None) -> int:
         print(create_business(args.name, args.phone, args.web, args.licence, args.town))
     elif args.verb == "add":
         print(create_campaign(args.business_id, args.name))
+    elif args.verb == "card" and args.card_verb == "load":
+        print(load_card(args.campaign_id, args.card_name, renderer=_renderer()))
+    elif args.verb == "card":
+        problems = card_problems(args.campaign_id, args.card_name, renderer=_renderer())
+        if not problems:
+            print("no problems")
+        for problem in problems:
+            kind = "refused" if problem.refuses else "advice "
+            side = f" ({problem.side})" if problem.side else ""
+            print(f"{kind}  {problem.name}{side}: {problem.detail}")
+        return 1 if any(problem.refuses for problem in problems) else 0
     else:
         shown = get_campaign(args.campaign_id)
         worth = (

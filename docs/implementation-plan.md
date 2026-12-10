@@ -380,6 +380,13 @@ block.
   the `qr` block is dropped from the layouts.
 - *Tests (U, `test_lob.py`):* with a block, the request carries `qr_code` with the
   per-card address; without one, the request is identical to today's.
+- **Run 2026-12-10, on the test key.** A per-card `redirect_url` is accepted on the
+  test key (whether the live plan allows it is still to be seen at stage 9). The
+  printer accepts `top`/`left` and `bottom`/`right` alike. With `position: relative`,
+  `top` and `left` are inches from the top-left corner of the full-bleed side. The
+  mapping is `{"position": "relative", "redirect_url", "width", "top": y_in,
+  "left": x_in, "pages": side}` and is pinned in `test_lob.py`. The starting layouts
+  put the code at the top right of the back, clear of the address block.
 
 **2.4 Loading a card.** 🟡 `service/cards.py`
 

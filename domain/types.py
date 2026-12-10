@@ -71,6 +71,73 @@ class Campaign:
     customer_worth_cents: int | None
     folder: str
     created_at: datetime
+    fit_warning: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class Message:
+    """One message as the owner saw it."""
+
+    id: int
+    sitting: int
+    role: str
+    text: str
+    pane: dict[str, Any] | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    call_id: str
+    content: str
+    is_error: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
+class Turn:
+    """One turn of a sitting. `role` is owner, guide or tool. `blocks` is the
+    provider's own content for a guide turn, opaque outside its adapter."""
+
+    role: str
+    text: str = ""
+    blocks: list[dict[str, Any]] | None = None
+    results: tuple[ToolResult, ...] = ()
+
+
+@dataclass(frozen=True)
+class TextDelta:
+    text: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class ToolCall:
+    id: str
+    name: str
+    input: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Usage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class TurnEnd:
+    """`stop` is "tool" when the model is waiting for tool results, else "end"."""
+
+    stop: str
+    blocks: list[dict[str, Any]]
+    usage: Usage = Usage()
 
 
 @dataclass(frozen=True, kw_only=True)

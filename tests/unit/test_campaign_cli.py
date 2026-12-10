@@ -9,6 +9,7 @@ import pytest
 
 from domain.types import Campaign
 from jobs import campaign_cli
+from service.card_check import Problem
 
 BUSINESS_ID = UUID("11111111-2222-3333-4444-555555555555")
 CAMPAIGN_ID = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
@@ -94,3 +95,55 @@ def test_an_id_that_is_not_a_uuid_is_a_usage_error(monkeypatch):
     with pytest.raises(SystemExit) as stop:
         campaign_cli.main(["campaign", "show", "not-an-id"])
     assert stop.value.code == 2
+
+
+def test_card_load_calls_load_card(monkeypatch, capsys):
+    calls = []
+    variant_id = UUID("99999999-8888-7777-6666-555555555555")
+
+    def fake_load_card(campaign_id, card_name, renderer=None):
+        calls.append((campaign_id, card_name))
+        return variant_id
+
+    monkeypatch.setattr(campaign_cli, "load_card", fake_load_card)
+    status = campaign_cli.main(["campaign", "card", "load", str(CAMPAIGN_ID), "headline-led"])
+    assert status == 0
+    assert calls == [(CAMPAIGN_ID, "headline-led")]
+    assert str(variant_id) in capsys.readouterr().out
+
+
+def test_card_check_prints_each_problem_and_says_which_refuse(monkeypatch, capsys):
+    calls = []
+
+    def fake_card_problems(campaign_id, card_name, renderer=None):
+        calls.append((campaign_id, card_name))
+        return [
+            Problem("no_mailer_code", "back", True, "the back has no web address"),
+            Problem("type_too_small", "back", False, "type below 12pt: 9pt"),
+        ]
+
+    monkeypatch.setattr(campaign_cli, "card_problems", fake_card_problems)
+    status = campaign_cli.main(["campaign", "card", "check", str(CAMPAIGN_ID), "headline-led"])
+    assert status == 1
+    assert calls == [(CAMPAIGN_ID, "headline-led")]
+    lines = capsys.readouterr().out.splitlines()
+    assert any("refused" in line and "no_mailer_code" in line and "back" in line for line in lines)
+    assert any("advice" in line and "type_too_small" in line for line in lines)
+
+
+def test_card_check_with_only_advice_exits_zero(monkeypatch, capsys):
+    monkeypatch.setattr(
+        campaign_cli, "card_problems",
+        lambda campaign_id, card_name, renderer=None: [
+            Problem("type_too_small", "back", False, "type below 12pt: 9pt")
+        ],
+    )
+    assert campaign_cli.main(["campaign", "card", "check", str(CAMPAIGN_ID), "x"]) == 0
+
+
+def test_card_check_with_no_problems_says_so(monkeypatch, capsys):
+    monkeypatch.setattr(
+        campaign_cli, "card_problems", lambda campaign_id, card_name, renderer=None: []
+    )
+    assert campaign_cli.main(["campaign", "card", "check", str(CAMPAIGN_ID), "x"]) == 0
+    assert "no problems" in capsys.readouterr().out

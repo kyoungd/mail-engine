@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Campaigns</h1>
+
+<form method="post" action="/campaigns">
+  <fieldset role="group">
+    <input name="business" placeholder="Business name" required>
+    <input name="name" placeholder="Campaign name" required>
+    <button type="submit">Start a campaign</button>
+  </fieldset>
+  <small>A business of that name is reused if there is one.</small>
+</form>
+
+{% if campaigns %}
+<table>
+  <thead><tr><th>Campaign</th><th>Business</th><th>Status</th><th>Question</th></tr></thead>
+  <tbody>
+  {% for campaign, business_name in campaigns %}
+    <tr>
+      <td><a href="/campaigns/{{ campaign.id }}">{{ campaign.name }}</a></td>
+      <td>{{ business_name }}</td>
+      <td>{{ campaign.status }}</td>
+      <td>{{ campaign.question or "not agreed yet" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No campaigns yet.</p>
+{% endif %}
+{% endblock %}

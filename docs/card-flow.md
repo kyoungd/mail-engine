@@ -196,8 +196,10 @@ cost, and the sending.
    campaign (implementation plan, §3).
 2. **A QR code on every card.** The PRD requires one (FR-6). *Answered 2026-12-10:*
    the printer draws it, from a `qr` block in the card's record, with a redirect address
-   that differs for each card. Placement and plan level are confirmed on the test key
-   (implementation plan, step 2.3).
+   that differs for each card. Placement was confirmed on the test key the same day:
+   the block's `x_in` and `y_in` are inches from the top-left corner of the side
+   (implementation plan, step 2.3). Whether the live plan allows a per-card address
+   is seen at the first real mailing.
 3. **Where a card's folder lives.** *Settled 2026-12-10:* in the campaign's folder, at
    `cards/<card-name>/`. `creative/starting/` holds the starting layouts.
 4. **How the card is rendered to an image** for step 5's missing half. A browser on the

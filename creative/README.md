@@ -6,8 +6,12 @@ Variants page (or `create_variant`) and immutable after that. Approval renders
 exactly what the DB holds; nothing here is read by the app.
 
 For the Direct Marketing chatbox, how a card is designed is in `docs/card-flow.md` and
-the design rules are in `docs/card-design-rules.md`. The workflow below is the manual
-one in use today.
+the design rules are in `docs/card-design-rules.md`. `starting/` holds the two starting
+layouts a new card is copied from (`headline-led`, `offer-led`): placeholder text, a
+`qr` block, and an offer code, so one layout serves a campaign answered on a page, by
+phone, or both. A copy goes to `cards/<card-name>/` in a campaign's folder and is
+loaded with `python -m jobs.campaign_cli campaign card load`. The workflow below is
+the manual one in use today.
 
 ## Workflow
 

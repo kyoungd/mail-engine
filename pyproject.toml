@@ -11,6 +11,7 @@ dependencies = [
     "jinja2>=3.1.6",
     "uvicorn>=0.51.0",
     "python-multipart>=0.0.32",
+    "anthropic>=2.20.0",
 ]
 
 [dependency-groups]
@@ -29,11 +30,12 @@ pythonpath = ["."]
 # The default suite stays fast and offline: e2e (real Lob, network) and
 # integration (live cross-repo seams) are deselected unless explicitly asked
 # for. `make e2e` / `make integration` pass `-m`, which overrides this.
-addopts = "-m 'not e2e and not integration'"
+addopts = "-m 'not e2e and not integration and not model'"
 markers = [
     "nightly: slow tests excluded from the in-loop suite",
     "e2e: full-funnel journey against the real Lob test env (make e2e; wipes mailengine_dev)",
     "integration: read-only pins against live cross-repo seams (make integration; truncates nothing)",
+    "model: the guide against the real model (make guide-check; spends a little money, touches no database)",
 ]
 
 [tool.ruff]
