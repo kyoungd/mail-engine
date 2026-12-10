@@ -219,6 +219,13 @@ do next. Reports are pages with charts, kept with the campaign.
 A question stays open across mailings: each readout adds the new
 cards to the ones before and says whether the answer has changed.
 
+The reports are kept basic. There are two: what happened, and the readout. The readout
+gives one of three answers, decided by a rule written down before the mailing: yes, no,
+or too soon to tell. It is too soon to tell when one more customer, or one fewer, would
+change the answer. Every number and every answer comes from code; the guide explains
+them and does not produce them. Customers won and what they were worth are the owner's
+own count and are marked as such. The steps are in `report-flow.md`.
+
 **FR-10 The campaign record.** Each campaign has a folder with its designs, its landing
 page, its reports, and a current-state file. The guide reads that file first and updates
 it last, so any later conversation picks up where the last one ended.
