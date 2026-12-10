@@ -6,7 +6,7 @@
 `prod-2026-09-13.2`. No migrations (prod stays at 0013). Backups
 `mailengine_prod-2026-09-13_1213.dump` and `…_1327.dump`.
 
-## Branch `dm-chatbox` — stage 0 of the implementation plan done (2026-12-10)
+## Branch `dm-chatbox` — stages 0 and 1 of the implementation plan done (2026-12-10)
 
 Everything above and below describes `main`. On `dm-chatbox` the Direct Marketing
 chatbox is designed (`PRD.md`, five flow documents, `use-cases.md`,
@@ -29,10 +29,19 @@ One earlier run showed a teardown error in `test_grain_swap_guard.py` (`drop dat
 was attached to the scratch database for a moment. It passed alone and on the full
 re-run. A scratch database `me_scratch_214483eb3b` may be left on the server from it.
 
-**Owed before stage 1 code:** approval of stage 1's tests. **Owed by the operator**
-(plan step 0.1): the Anthropic credential, the `duckdb` tool, the true card price,
-hosting and domain, where the real campaign runs, `CAMPAIGNS_ROOT` in `.env`, the
-virtual environment repaired after the folder moved.
+**Stage 1, the campaign (2026-12-10, uncommitted when written):**
+`service/campaigns.py` (business, campaign, the campaign's folder under
+`CAMPAIGNS_ROOT`, the state file and the business's `business.md`), four queries in
+`service/queries.py`, an optional `campaign_id` on `create_variant` and `draft_wave`,
+and `jobs/campaign_cli.py`. Tests: `tests/acceptance/test_campaigns.py`,
+`tests/unit/test_campaign_files.py`, `tests/unit/test_campaign_cli.py`. Suite: 731
+passed; ruff and pyright clean. One call beyond the plan: a business's folder is fixed
+by its first campaign and is not renamed with the business. The command line has not
+been run against `mailengine_chatbox_dev`.
+
+**Next:** stage 2, the card without the AI. **Owed by the operator** (plan step 0.1):
+the Anthropic credential, the `duckdb` tool, the true card price, hosting and domain,
+where the real campaign runs.
 
 ## Found: freshness measured the check, not the list (fixed — `d440dae`, `prod-2026-09-13`)
 

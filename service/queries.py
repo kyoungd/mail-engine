@@ -16,6 +16,8 @@ from domain.enums import ContactStage
 from domain.errors import ValidationError
 from domain.types import (
     ActivationCard,
+    Business,
+    Campaign,
     ContactCard,
     ContactSummary,
     Event,
@@ -277,6 +279,71 @@ def list_variants() -> list[Variant]:
                 )
                 for r in cur.fetchall()
             ]
+
+
+_BUSINESS_COLS = "id, name, page_name, phone_e164, web_address, licence, town, created_at"
+_CAMPAIGN_COLS = (
+    "id, business_id, name, status, question, response_mode, customer_worth_cents, "
+    "folder, created_at"
+)
+
+
+def _business(row) -> Business:
+    return Business(
+        id=row[0], name=row[1], page_name=row[2], phone_e164=row[3], web_address=row[4],
+        licence=row[5], town=row[6], created_at=row[7],
+    )
+
+
+def _campaign(row) -> Campaign:
+    return Campaign(
+        id=row[0], business_id=row[1], name=row[2], status=row[3], question=row[4],
+        response_mode=row[5], customer_worth_cents=row[6], folder=row[7], created_at=row[8],
+    )
+
+
+def get_business(business_id: UUID) -> Business:
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"select {_BUSINESS_COLS} from businesses where id = %s", (business_id,)
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise ValidationError("no_business", f"no business {business_id}")
+            return _business(row)
+
+
+def list_businesses() -> list[Business]:
+    """Every business, oldest first."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(f"select {_BUSINESS_COLS} from businesses order by created_at, id")
+            return [_business(r) for r in cur.fetchall()]
+
+
+def get_campaign(campaign_id: UUID) -> Campaign:
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"select {_CAMPAIGN_COLS} from campaigns where id = %s", (campaign_id,)
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+            return _campaign(row)
+
+
+def list_campaigns(business_id: UUID) -> list[Campaign]:
+    """One business's campaigns, oldest first."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"select {_CAMPAIGN_COLS} from campaigns where business_id = %s "
+                f"order by created_at, id",
+                (business_id,),
+            )
+            return [_campaign(r) for r in cur.fetchall()]
 
 
 def search_contacts(q: str, limit: int = 50) -> list[ContactSummary]:

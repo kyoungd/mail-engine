@@ -249,18 +249,35 @@ def resolve_audience(cur, rule: dict[str, Any]) -> ResolvedAudience:
     )
 
 
-def create_variant(name: str, hypothesis: str, creative: dict[str, Any]) -> UUID:
+def _require_question(cur, campaign_id: UUID) -> None:
+    """FR-2: no design without a hypothesis. Inside a campaign the hypothesis is the
+    campaign's question, so a campaign without one takes no card and no mailing."""
+    cur.execute("select question from campaigns where id = %s", (campaign_id,))
+    row = cur.fetchone()
+    if row is None:
+        raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+    if row[0] is None:
+        raise ValidationError(
+            "no_hypothesis", f"campaign {campaign_id} has no question yet"
+        )
+
+
+def create_variant(
+    name: str, hypothesis: str, creative: dict[str, Any], campaign_id: UUID | None = None
+) -> UUID:
     """Hypothesis is required and non-empty — the schema enforcing the
     information-buying posture. There is no exceptions parameter."""
     if not hypothesis or not hypothesis.strip():
         raise ValidationError("empty_hypothesis", "a variant requires a non-empty hypothesis")
     with transaction() as conn:
         with conn.cursor() as cur:
+            if campaign_id is not None:
+                _require_question(cur, campaign_id)
             try:
                 cur.execute(
-                    "insert into variants (name, hypothesis, creative) "
-                    "values (%s, %s, %s) returning id",
-                    (name, hypothesis, Json(creative)),
+                    "insert into variants (name, hypothesis, creative, campaign_id) "
+                    "values (%s, %s, %s, %s) returning id",
+                    (name, hypothesis, Json(creative), campaign_id),
                 )
             except pg_errors.UniqueViolation:
                 raise ValidationError(
@@ -312,18 +329,24 @@ def draft_wave(
     audience_rule: dict[str, Any],
     variant_split: dict[str, Any],
     scheduled_for,
+    campaign_id: UUID | None = None,
 ) -> UUID:
     """Persist the rule as data. Validates the grammar but does NOT resolve the
     audience — resolution happens at preview and execution time."""
     validate_audience_rule(audience_rule)
     with transaction() as conn:
         with conn.cursor() as cur:
+            if campaign_id is not None:
+                _require_question(cur, campaign_id)
             try:
                 cur.execute(
                     "insert into waves "
-                    "(name, drop_number, audience_rule, variant_split, scheduled_for) "
-                    "values (%s, %s, %s, %s, %s) returning id",
-                    (name, drop_number, Json(audience_rule), Json(variant_split), scheduled_for),
+                    "(name, drop_number, audience_rule, variant_split, scheduled_for, "
+                    "campaign_id) values (%s, %s, %s, %s, %s, %s) returning id",
+                    (
+                        name, drop_number, Json(audience_rule), Json(variant_split),
+                        scheduled_for, campaign_id,
+                    ),
                 )
             except pg_errors.UniqueViolation:
                 raise ValidationError(

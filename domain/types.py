@@ -49,6 +49,31 @@ class Variant:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Business:
+    id: UUID
+    name: str
+    page_name: str | None
+    phone_e164: str | None
+    web_address: str | None
+    licence: str | None
+    town: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class Campaign:
+    id: UUID
+    business_id: UUID
+    name: str
+    status: str
+    question: str | None
+    response_mode: str | None
+    customer_worth_cents: int | None
+    folder: str
+    created_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
 class Wave:
     id: UUID
     name: str
