@@ -130,14 +130,18 @@ Written with: the two reports.
 
 - **A record of fetches**: the source, its release, the criteria, the date, the count,
   the file.
-- **An intake table for the new source**, with the reason any record was set aside.
+- **An intake table for the new source.** A record set aside before loading has no row;
+  it is kept in a file beside the fetched file, and the counts by reason are kept on
+  the list.
 - **`lists` and `list_members`**: a list as a selection of contacts, with the business
   it belongs to.
 
 Written with: the list flow's fetch, convert, clean, and select steps.
 
-**Why this is last.** The operator's own first campaign can mail the contractors
-already in the database. And the shape of this intake table depends on how good the
+**Why this was last, and no longer is.** This plan first assumed the operator's own
+campaign could mail the contractors already held. The operator's rule of 2026-12-10
+reversed that: the first campaign starts from an empty system, so the list tables are
+built in stage 4. The shape of this intake table still depends on how good the
 directory is, which `list-flow.md` says is to be measured before it is relied on.
 
 ## Left out on purpose
@@ -145,8 +149,8 @@ directory is, which `list-flow.md` says is to be measured before it is relied on
 | Not planned | Why | When it comes back |
 |---|---|---|
 | A table of readouts | A readout is a page in the folder, and its numbers can be worked out again | If "a readout is never rewritten" turns out to need a stored record |
-| A table of background jobs | No long job is built yet | With the first one |
-| Where approvals other than a mailing's are recorded (a paid address check, a do-not-contact change) | Not designed | Before either is offered to the guide |
+| ~~A table of background jobs~~ | Now planned: `campaign_jobs`, with the list tables | — |
+| Where a do-not-contact change's approval is recorded | Not designed | Before one is offered to the guide. (A paid address check is now recorded on its `campaign_jobs` row: who approved, how many, the cost.) |
 | Keeping one business's do-not-contact marks apart from another's | One business in the first phase | The third phase (PRD §10) |
 | How long a lead is kept | No rule yet | Before 0017 reaches production |
 
@@ -170,3 +174,18 @@ directory is, which `list-flow.md` says is to be measured before it is relied on
 2. **Before 0017:** how long a lead is kept.
 3. **Before 0019:** the directory measured against the California licence list.
 4. **Before any of them reaches production:** which database the chatbox runs on.
+
+## Renumbered 2026-12-10
+
+The numbers above were placeholders in the order the tables were designed. The
+implementation plan (§4) gives the build order, which is the order they are applied:
+
+| # | Adds | Above as |
+|---|---|---|
+| 0014 | The business and the campaign (applied) | 0014 |
+| 0015 | The conversation: `campaign_messages`, holding both what the owner saw and the model's own record of each turn; `campaigns.fit_warning` | 0016 |
+| 0016 | Lists from the open directory, and `campaign_jobs` | 0019 |
+| 0017 | The landing page's responses; `businesses.lead_email` | 0017 |
+| 0018 | `waves.read_on` | part of 0018 |
+| 0019 | Signing in | 0015 |
+| 0020 | The owner's counts: `mailing_counts` | 0018 |

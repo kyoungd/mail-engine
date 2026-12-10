@@ -158,7 +158,10 @@ Each card is a folder: `front.html`, `back.html`, and `variant.json`. The record
 against it, what each choice rests on, what was rejected, and any overrule.
 
 A card that has been approved for a mailing is frozen. A revision is a new card, and
-the old one stays as the record of what was mailed.
+the old one stays as the record of what was mailed. Until a mailing has approved it, a
+card loaded again under the same name replaces the earlier load. A card's stored name
+is the campaign's name and the card's, because card names are unique across the whole
+system.
 
 ## 9. Load
 
@@ -185,13 +188,18 @@ cost, and the sending.
 
 ## Open questions
 
-1. **Does the printer fetch an image or a font from another site?** Unchecked. Until it
-   is, the checker only advises. It decides how an owner's logo and photo reach the
-   card.
-2. **A QR code on every card.** The PRD requires one (FR-6). Nothing generates one per
-   card today; the printed web address carries the code.
-3. **Where a card's folder lives.** With the campaign's folder (FR-10) or in
-   `creative/`, as now.
+1. **Does the printer fetch an image or a font from another site?** *Answered
+   2026-12-10:* yes, given an absolute public `https` address; images at 300 DPI at
+   printed size, fonts as TTF or WOFF. Whether a script runs is not stated, so the
+   checker refuses anything that can run or navigate and still only advises on a
+   resource from another site. An owner's logo or photo is deferred from the first
+   campaign (implementation plan, §3).
+2. **A QR code on every card.** The PRD requires one (FR-6). *Answered 2026-12-10:*
+   the printer draws it, from a `qr` block in the card's record, with a redirect address
+   that differs for each card. Placement and plan level are confirmed on the test key
+   (implementation plan, step 2.3).
+3. **Where a card's folder lives.** *Settled 2026-12-10:* in the campaign's folder, at
+   `cards/<card-name>/`. `creative/starting/` holds the starting layouts.
 4. **How the card is rendered to an image** for step 5's missing half. A browser on the
    machine can do it; nothing is built.
 5. **Postal and legal wording.** What a card must carry for a licensed trade is not

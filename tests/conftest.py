@@ -66,6 +66,14 @@ def _require(name: str) -> str:
     return value
 
 
+@pytest.fixture(autouse=True)
+def campaigns_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "campaigns"
+    root.mkdir()
+    monkeypatch.setenv("CAMPAIGNS_ROOT", str(root))
+    return root
+
+
 @pytest.fixture(scope="session")
 def owner_url() -> str:
     return _require("OWNER_DATABASE_URL")
@@ -119,7 +127,8 @@ def clean_db(owner_url: str, applied_migrations):
                 "truncate activation, events, pieces, waves, variants, contacts, "
                 "intake_cslb_ca, intake_fbn_ca, contact_merge_map, "
                 "assignment_batches, feed_watermarks, "
-                "suppression_tombstones, dnc_subscriptions, dnc_snapshots "
+                "suppression_tombstones, dnc_subscriptions, dnc_snapshots, "
+                "campaigns, businesses "
                 "restart identity cascade"
             )
             # partners is deliberately NOT truncated: the migration-seeded house and

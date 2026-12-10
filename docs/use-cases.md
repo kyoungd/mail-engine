@@ -27,13 +27,14 @@ show the arithmetic. They are not a forecast.*
 **1. Sign in.** Dana Smith opens the site and enters her email address. A link arrives
 by email; she opens it and is signed in. *(chat-flow, step 7)*
 
-**2. Start a campaign.** She presses "start a new campaign". A conversation opens with
-the guide. This is a draft campaign, and it has its own folder. *(chat-flow, step 1)*
+**2. Start a campaign.** She presses "start a new campaign" and gives two names: the
+business's (asked once; later campaigns offer it) and the campaign's. A conversation
+opens with the guide. This is a draft campaign, and it has its own folder. *(chat-flow, step 1)*
 
 **3. Say what she wants.** She types: "I want more drain cleaning jobs."
 
 **4. The business's details.** This is her first campaign, so the guide asks once for
-the business's name, phone number, web address, licence number, and town. It keeps them
+the business's phone number, web address, licence number, and town. It keeps them
 for every later campaign.
 
 **5. The fit check: the arithmetic.** The guide asks what a new drain customer is worth
@@ -142,10 +143,13 @@ left it. The pane shows the printer's own proof of the card.
 > arrives and when. **The card and page** shown. **$261.87.**
 
 She presses the button. Code checks that the audience and the artwork are the ones
-shown, then sends the job to the printer. The landing page goes live at the same
-moment, and the card and page are frozen. *(PRD FR-7; landing-flow, step 6)*
+shown, and records her approval. The cards go to the printer on the mailing's date,
+the next day at the earliest; the page answers a card's code from the moment its
+mailing is sent. From the approval on, the card and page are frozen, and so are the
+page's name and the business's phone number. *(PRD FR-7; landing-flow, step 6)*
 
-**22. Sent.** The guide confirms: 300 cards sent, mailing 1 of 3. The strip above the
+**22. Sent.** On the mailing's date the cards are sent. The guide confirms: 300 cards
+sent, mailing 1 of 3. The strip above the
 conversation moves to "mailed".
 
 ### Weeks 1 to 4: responses
@@ -242,13 +246,18 @@ The same as case 1, except:
 | 24 | Nothing is recorded as it happens. She asks each caller for the code and keeps a tally. |
 | 26 | The guide asks two things: how many callers gave the code, and how many became customers. Both numbers are hers and are marked as hers in the report. |
 | 27 | The report has no visits and no forms. Responses are the callers who gave the code. |
+| 28 | Nobody is known to have responded, and there is no page to ask to be left off. Only the 4 returned leave: **296 cards and one to her own address, $258.39.** |
+| 29 | 596 cards, 2 customers, $536 spent, $268 a customer. Still too soon to tell. |
+| 30 | The same 296 and one to her own address, $258.39. |
+| 31 | 892 cards, $794 spent, 4 customers, $199 a customer; with one fewer, $265. Yes. |
 | 32 | There is no page to end. |
 
 *(landing-flow, steps 1, 7, and 8)*
 
 One thing has to change in what is built before this case works: the card checker
 refuses a card with no web address carrying the code, and for a call-only campaign it
-must look for the offer code instead. *(card-flow, step 5)*
+must look for the offer code instead. *(card-flow, step 5; implementation plan, step
+2.2)*
 
 ## Case 3 — a campaign answered by page or by phone
 
@@ -261,6 +270,7 @@ The same as case 1, except:
 | 24 | Page responses are recorded as they happen. Callers who give the code are tallied by her. |
 | 26 | The guide asks for the callers who gave the code, and for the customers. |
 | 27 | The report shows both kinds of response, with hers marked. |
+| 28 to 31 | The same figures as case 1. Those who responded on the page leave the cycle; a caller who gave the code is not known to the system and is mailed again. |
 
 ---
 
@@ -279,12 +289,19 @@ a choice made here for the operator to confirm or change.
 3. **The same card for all three mailings.** Nothing says whether the card may change
    inside a cycle. Here it does not.
 4. **The address check has its own approval button.** `chat-flow.md` says paid things
-   need one; where that approval is recorded is not designed.
+   need one. The approval is recorded on the job that runs the check, with who
+   approved, how many addresses, and the cost (implementation plan, step 4.8).
 5. **The list in this example comes from the open directory.** That source is not yet
-   measured or built. The operator's own first campaign can use the contractors already
-   held.
+   measured or built. The operator's own first campaign uses it too: by the operator's
+   rule (2026-12-10) the first campaign starts from an empty system and no held contact
+   is loaded. Only earlier requests not to be mailed are carried in.
 6. **A card to her own address on every mailing.** The PRD says a card is mailed to the
    owner; whether on each mailing or only the first is not said.
 7. **The word for the person.** The request for this document said "subscriber". The
    PRD says "owner", and its goal 6 says there is no subscription. This document keeps
    "owner".
+8. **Approving is not sending.** The button records the approval; the cards are sent
+   on the mailing's date by the existing drop, which the operator starts. A scheduled
+   drop is not built for the first campaign.
+9. **The response mode is chosen before the page's name** (steps 9 and 10). The name is
+   required when the card is loaded, not when the mode is chosen.

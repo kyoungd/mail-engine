@@ -1,4 +1,8 @@
 .DEFAULT_GOAL := help
+
+# DB=<name> points migrate/run/console/seed-contacts at another database on the same
+# server (one checkout and one .env serve every branch). Unset: .env's own.
+DBSWITCH = $(if $(DB),export OWNER_DATABASE_URL="$${OWNER_DATABASE_URL%/*}/$(DB)" READONLY_DATABASE_URL="$${READONLY_DATABASE_URL%/*}/$(DB)" && ,)
 .PHONY: help up down migrate run console test e2e e2e-mail integration seed-contacts lint fmt nuke
 
 help: ## Show this help
@@ -12,16 +16,16 @@ down: ## Stop Postgres (keeps data volume)
 	docker compose down
 
 migrate: ## Apply migrations as the owner role, then the grain swap (ground rule 4)
-	@set -a && . ./.env && set +a && \
+	@set -a && . ./.env && set +a && $(DBSWITCH)\
 		uv run yoyo apply --batch --database "$$OWNER_DATABASE_URL" db/migrations && \
 		uv run python -m jobs.migrate_grain --ensure-swapped
 
 run: ## Start the web window (sources .env)
-	@set -a && . ./.env && set +a && \
+	@set -a && . ./.env && set +a && $(DBSWITCH)\
 		uv run uvicorn web.api:app --host 127.0.0.1 --port $${WEB_PORT:?WEB_PORT not set in .env}
 
 console: ## Operator menu over the partner/DNC CLIs (sources .env)
-	@set -a && . ./.env && set +a && PYTHONPATH=. uv run python -m jobs.console
+	@set -a && . ./.env && set +a && $(DBSWITCH)PYTHONPATH=. uv run python -m jobs.console
 
 test: ## Run the test suite (fast, offline; e2e+integration deselected; truncates mailengine_test, never dev)
 	@set -a && . ./.env && set +a && \
@@ -49,7 +53,7 @@ integration: ## Read-only pins vs live cross-repo seams (skips what isn't runnin
 		uv run pytest -m integration tests/integration -v $${STRICT:+--integration-strict}
 
 seed-contacts: ## Upsert founder seed addresses from config/seeds.json (idempotent)
-	@set -a && . ./.env && set +a && uv run python -m jobs.seed_cli
+	@set -a && . ./.env && set +a && $(DBSWITCH)uv run python -m jobs.seed_cli
 
 lint: ## Lint (ruff) and type-check (pyright)
 	uv run ruff check .

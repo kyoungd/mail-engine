@@ -48,7 +48,7 @@ later looks its answer up against them; it does not go looking for a story after
 |---|---|
 | The question | "Does a postcard bring my plumbing business customers at a cost I can live with?" |
 | What counts as yes, and as no | Yes if a customer costs less than a customer is worth. Both figures come from the fit check. |
-| The reading date | By default, just before the next mailing in the cycle: four weeks after this one. |
+| The reading date | For the first two mailings, just before the next one, four weeks on. For the third, eight weeks after it is sent, when the cycle as a whole is read. |
 
 Whether four weeks catches most of the response is not known. The first campaign will
 show how responses arrive over time, and the default is set again from that.
@@ -177,7 +177,9 @@ One chart: the running total across mailings.
    so the lines are not drawn after seeing a result.
 2. **"How many more cards before the question can be answered."** The PRD promises the
    owner this. A simple, honest way to work it out is not yet decided.
-3. **Is four weeks the right reading date?** Unmeasured (step 1).
+3. **Is four weeks the right reading date?** Unmeasured (step 1). The last mailing of a
+   cycle is read at eight weeks, since `list-flow.md` has responses arriving for six to
+   eight (settled in `use-cases.md`, 2026-12-10).
 4. **A customer who arrives after the readout.** They are counted in the next readout;
    whether an old readout should show a note is undecided.
 5. **What a customer is worth.** The fit check asks for one figure. A business whose

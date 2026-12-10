@@ -52,7 +52,11 @@ downloaded ─► queued ─► deduplicated ─► cleaned ─► filtered ─�
 Three rules hold at every stage:
 
 - **A record moves forward or is set aside; it is never dropped silently.** Each
-  set-aside record keeps the stage it stopped at and the reason.
+  set-aside record keeps the stage it stopped at and the reason. A record set aside
+  before it is loaded (no address, no phone, malformed, closed, doubtful, a chain, a
+  duplicate) is kept in a file beside the fetched file, and the counts by reason are
+  kept on the list. A record set aside after loading is a contact, and is counted from
+  the database.
 - **Nothing skips a stage.** A record cannot be pushed into a campaign without passing
   every stage before it.
 - **The queue can be looked at.** At any moment the guide can say how many records are
@@ -215,7 +219,8 @@ budget even. The rest period has no agreed figure in published guidance; six mon
 the operator's own practice, and it stays inside the one published ceiling found, of
 four to six mailings a year to the same cold list. Responses to a mailing to businesses
 can keep arriving for six to eight weeks, so a cycle is read after the rest has begun,
-not on the day of the third mailing.
+not on the day of the third mailing: the first two mailings are read just before the
+next one, and the cycle eight weeks after the third.
 - **Then it can be mailed again**, after being refreshed against the source and cleaned
   again, since businesses close and move during the rest.
 

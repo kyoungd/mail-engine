@@ -6,6 +6,34 @@
 `prod-2026-09-13.2`. No migrations (prod stays at 0013). Backups
 `mailengine_prod-2026-09-13_1213.dump` and `…_1327.dump`.
 
+## Branch `dm-chatbox` — stage 0 of the implementation plan done (2026-12-10)
+
+Everything above and below describes `main`. On `dm-chatbox` the Direct Marketing
+chatbox is designed (`PRD.md`, five flow documents, `use-cases.md`,
+`database-plan.md`) and planned in sub-steps (`implementation-plan.md`).
+
+**Built on the branch so far:** the card checker (`service/card_check.py`, 26 unit
+tests); migration 0014 (`businesses`, `campaigns`), applied to
+`mailengine_chatbox_dev` only; and stage 0:
+
+- `make migrate|run|console|seed-contacts DB=<name>` repoints both database addresses
+  (`tests/unit/test_makefile_db.py`, 8 tests). Without `DB` nothing changes.
+- `clean_db` truncates `campaigns` and `businesses`; every test gets a temporary
+  `CAMPAIGNS_ROOT`.
+- The design documents are edited to match the plan's corrections (§3), and
+  `decisions.md` has the four standing calls.
+
+**Verified:** the offline suite, 661 passed on `mailengine_test`; ruff clean.
+One earlier run showed a teardown error in `test_grain_swap_guard.py` (`drop database
+… with (force)`: "permission denied to terminate process"): another role's session
+was attached to the scratch database for a moment. It passed alone and on the full
+re-run. A scratch database `me_scratch_214483eb3b` may be left on the server from it.
+
+**Owed before stage 1 code:** approval of stage 1's tests. **Owed by the operator**
+(plan step 0.1): the Anthropic credential, the `duckdb` tool, the true card price,
+hosting and domain, where the real campaign runs, `CAMPAIGNS_ROOT` in `.env`, the
+virtual environment repaired after the folder moved.
+
 ## Found: freshness measured the check, not the list (fixed — `d440dae`, `prod-2026-09-13`)
 
 16 CFR 310.4(b)(3)(iv) (verified via Cornell LII; eCFR blocks automated fetches):

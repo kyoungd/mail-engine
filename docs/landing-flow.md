@@ -15,7 +15,7 @@ how it is met. How the card itself is made is in `card-flow.md`.*
 3 Build      the page builder fills the standard page to match the card
 4 Check      code checks the page
 5 Look       the owner sees the page beside the chat
-6 Publish    the page goes live when the mailing is approved
+6 Publish    the page is frozen at approval and answers a code once its mailing is sent
 7 Respond    a visit, a tap to call, a form, or a call that gives a code
 8 Count      each response is recorded against its card
 9 End        the offer ends; the page says so
@@ -127,12 +127,14 @@ card it belongs to.
 
 ## 6. Publish
 
-The page goes live when the owner approves the mailing, not before. Approval covers the
-page with the card: the page is frozen at that moment, and a later change is a new
-page for a later mailing.
+Approval covers the page with the card: the page is frozen at that moment, and a later
+change is a new page for a later mailing. The page answers a card's code from the
+moment that card's mailing is sent, because a code exists only once its card does.
+Before that the owner sees the page in the pane.
 
-The public pages and the site the owner logs in to are served by the same application
-and answer on different domains. A page built from an owner's content is never served
+The public pages and the site the owner logs in to are two applications in one
+codebase, run as two processes, and answer on different domains; the private site's
+host is not under the landing domain. A page built from an owner's content is never served
 from the domain that holds a login.
 
 ## 7. Respond
@@ -140,9 +142,9 @@ from the domain that holds a login.
 | What the reader does | What is recorded |
 |---|---|
 | Opens the address with a code | A visit, against that card |
-| Opens the address with no code | A visit with no card. Counted apart; never guessed onto a card. |
+| Opens the address with no code | The business's current page, with no form. Not recorded: a visit with no card cannot be matched to anyone, and is never guessed onto a card. A link preview by a message app is not recorded either. |
 | Taps to call | A tap, against that card. The call itself is not heard. |
-| Sends the form | A response, against that card, and an email to the owner |
+| Sends the form | A response, against that card, and an email to the address the owner gave for leads |
 | Asks not to be mailed again | A do-not-contact mark on that business. It is left out of every later mailing, and the mark survives deletion of the contact. |
 | Calls and gives the offer code | Nothing, until the owner tells the guide (step 8) |
 
@@ -226,3 +228,12 @@ business. An old card never opens a dead address or a different offer.
 8. **A call counted without the owner.** A separate phone number for each card version
    would count calls by itself. It costs money per number and is not in the first
    version.
+
+## Corrected 2026-12-10
+
+Writing the implementation plan against the code changed four things above (plan §3,
+C4, C5, C17 to C19): the lead email goes to an address the owner sets in a form, kept
+on the business; the two sites are two applications; a visit with no code is not
+recorded; and a page answers a code from the sending of its mailing. The ended page
+depends on the offer's end date alone: ending a campaign does not take a page down
+early.

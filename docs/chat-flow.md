@@ -82,6 +82,11 @@ These are different.
   and costly. It keeps a short current-state file for the campaign (FR-10): the
   question, what was decided, what is waiting, and the next step. It reads that file
   first and updates it last.
+- **A sitting is one model conversation.** Within a sitting the model's own record of
+  its turns is kept and sent back unchanged, as the provider requires. A sitting ends
+  when the owner says they are done, or after some hours idle; the current-state file
+  is then written, at the latest when the owner next returns. A new sitting starts
+  from that file.
 
 ### What carries from one campaign to the next
 
@@ -100,8 +105,8 @@ pay and the owner stops there, the draft is kept with that advice in it.
 
 ### What is kept
 
-For each campaign: the conversation as the owner saw it, the current-state file, and
-everything the guide made. For the business: its own file.
+For each campaign: the conversation as the owner saw it and, beside each turn, the
+model's own record of it; the current-state file; and everything the guide made. For the business: its own file.
 
 ## 2. What the guide can do
 

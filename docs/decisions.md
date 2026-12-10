@@ -1433,3 +1433,31 @@ check's (`d440dae`) — a code whose uploads stop drains at 31 days of list age
 rather than exporting on a stale list; `daily-run.sh` split (`6579cc0`). **Later
 project:** the uploader as a background service (first fix the silent handling of
 "invalid" portal replies).
+
+## The Direct Marketing chatbox: four standing calls (decided 2026-12-10, branch `dm-chatbox`)
+
+Recorded from the operator's decisions while the chatbox was designed; the reasoning
+is in `implementation-plan.md` §1 and §3.
+
+- **The first campaign starts from an empty system.** Operator: "Assume that I have
+  nothing. I need to go through all the system. And that is how it should be for
+  testing." The list comes from the open directory, the landing page is built and
+  served here, sign-in is by emailed link. No held contact is loaded. The one thing
+  carried in is the record of who asked not to be mailed (plan step 4.11): starting
+  empty must not forget a refusal.
+- **The chatbox has its own dev database, `mailengine_chatbox_dev`.** `mailengine_dev`
+  already carries the `contact-engine` branch's migrations 0014 to 0022 under the same
+  numbers. `make migrate|run|console|seed-contacts DB=<name>` points one checkout's
+  `.env` at it; `.env` itself is not edited. How the two lines of migration numbers
+  meet is open and blocks any merge.
+- **`campaigns` ends a deliberate absence.** `coding/simplicity.md` lists "no
+  `Campaign` aggregate" among the decisions not to complete casually. Migration 0014
+  (approved by the operator) adds `businesses` and `campaigns` as tables with a handful
+  of verbs. It is still not an aggregate class: no object owns the waves and variants;
+  they carry a nullable `campaign_id`.
+- **The dependency rule, restated.** `web` and `jobs` → `guide` → `service` →
+  `derivation`/`resolution` → `domain`. Any layer may import a seam's Protocol and plain
+  types; an adapter class is constructed only in `web` and `jobs`. The older wording
+  ("`seams` is imported only by `jobs` and `service/execution`") was already untrue:
+  `service/waves.py` imports the printer's Protocol. `guide/` is the new layer that
+  holds the model loop and its tools.

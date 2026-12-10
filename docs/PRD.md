@@ -116,8 +116,9 @@ This is said to the owner at the start, the good and the bad. It is not hidden.
   owner adjusts along the way. A comparison is run inside each month's mailing, both
   versions going out together, so the season does not decide the answer.
 - **Slow is also a reason to spend carefully.** Because an answer takes months, the
-  owner sets a steady amount per month and the guide keeps to it. Nothing is gained by
-  spending fast.
+  owner sets a steady amount per month and the guide keeps to it: a list larger than
+  that amount is trimmed once, so every mailing of a cycle goes to the same businesses.
+  Nothing is gained by spending fast.
 - **The guide says where the owner stands:** how many cards so far, how many more
   before the question can be answered, and what can be said in the meantime.
 

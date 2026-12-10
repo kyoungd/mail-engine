@@ -52,7 +52,7 @@ mail-engine/
     └── params.py         # judgment parameters; reads config table
 ```
 
-Dependency rule (enforced by imports, checkable in review): `web` and `jobs` → `service` → `derivation`/`resolution` → `domain`. `seams` is imported only by `jobs` and `service/execution`. Nothing imports upward. `db.readonly` is importable from anywhere (it can't write).
+Dependency rule (enforced by imports, checkable in review): `web` and `jobs` → `guide` → `service` → `derivation`/`resolution` → `domain`. Any layer may import a seam's Protocol and its plain types; an adapter class is constructed only in `web` and `jobs` and handed down as an argument (restated 2026-12-10: `service/waves.py` already imported the printer's Protocol). Nothing imports upward. `db.readonly` is importable from anywhere (it can't write).
 
 ---
 
