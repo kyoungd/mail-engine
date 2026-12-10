@@ -172,9 +172,32 @@ still prefers to just mail can decline it.
 front, a back, and a record of the hypothesis and what each choice rests on. The owner
 sees a proof at true size and asks for changes in words.
 
-**FR-6 The landing page.** The guide builds a page that matches the card and publishes
-it. Every card carries its own code, in a QR code and a printed address, so a response
-points back to the exact card.
+Design is led by the guide, not left to the owner. Marketing design is a known
+discipline, and the owner is not expected to know it. The guide proposes the card and
+says why it looks the way it does. When the owner asks for a change that would hurt the
+card, the guide says so plainly, gives the reason, and offers what it would do instead.
+The owner may still have it: it is their money, and the advice and their choice are
+kept in the campaign record. Only what cannot be printed or traced back to the card is
+refused. The steps are in `card-flow.md`; the rules are in `card-design-rules.md`.
+
+**FR-6 The response.** The owner chooses how people respond: a landing page, a phone
+call, or both. A page is optional; some campaigns only ask the reader to call.
+
+With a page, the guide builds one that matches the card and publishes it when the
+mailing is approved. Each business has one address of its own on a shared domain, and
+every card carries its own code, in a QR code and a printed address, so a response
+points back to the exact card. The page asks for one thing: a call, or a short form
+that reaches the owner. It is a standard page that the guide fills, not one written
+from nothing, so the form and the record of each response work the same way on every
+page. Every page lets the reader ask not to be mailed again.
+
+With a call only, each card version carries an offer code the caller is asked for, and
+the owner tells the guide how many callers gave it. That can say whether the mailing
+brought customers and can compare two cards; it cannot say who called, and the guide
+says so when the owner chooses it.
+
+A card that carries neither a code nor an offer code is not mailed. The steps are in
+`landing-flow.md`.
 
 **FR-7 Approval and sending.** The owner approves the exact audience, artwork, and cost.
 Only then is the job sent to the printer, which prints and mails. The guide cannot send

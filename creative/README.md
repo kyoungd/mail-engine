@@ -5,6 +5,10 @@ These files are **sources for authoring, not runtime**. What actually prints is 
 Variants page (or `create_variant`) and immutable after that. Approval renders
 exactly what the DB holds; nothing here is read by the app.
 
+For the Direct Marketing chatbox, how a card is designed is in `docs/card-flow.md` and
+the design rules are in `docs/card-design-rules.md`. The workflow below is the manual
+one in use today.
+
 ## Workflow
 
 1. Edit `front.html` / `back.html` in a variant folder (copy a folder for a new
