@@ -27,6 +27,7 @@ from domain.types import ToolCall, ToolResult, ToolSpec
 from seams.card_renderer import CardRenderer
 from seams.directory import Centre, Directory, ListCriteria
 from seams.model import ModelClient
+from derivation.campaign_step import campaign_step
 from service import campaign_jobs, campaigns, cards, lists, queries, waves
 
 
@@ -126,7 +127,54 @@ def _set_response_mode(context: Context, given: dict[str, Any]) -> Output:
     return Output("recorded")
 
 
-def _set_business_details(context: Context, given: dict[str, Any]) -> Output:
+def _strip_step(context: Context) -> str:
+    campaign = queries.get_campaign(context.campaign_id)
+    return campaign_step(
+        campaign, *queries.campaign_made(context.campaign_id),
+        queries.campaign_mailings(context.campaign_id),
+    )
+
+
+def _get_campaign(context: Context, given: dict[str, Any]) -> Output:
+    campaign = queries.get_campaign(context.campaign_id)
+    has_list, has_card, has_page = queries.campaign_made(context.campaign_id)
+    return Output(
+        json.dumps(
+            {
+                "name": campaign.name,
+                "status": campaign.status,
+                "question": campaign.question,
+                "response_mode": campaign.response_mode,
+                "customer_worth_cents": campaign.customer_worth_cents,
+                "fit_warning": campaign.fit_warning,
+                "has_a_list": has_list,
+                "has_a_loaded_card": has_card,
+                "has_a_loaded_page": has_page,
+                "mailings": _mailing_lines(context),
+                "step": _strip_step(context),
+            }
+        )
+    )
+
+
+def _get_business(context: Context, given: dict[str, Any]) -> Output:
+    business = queries.get_business(context.business_id)
+    return Output(
+        json.dumps(
+            {
+                "name": business.name,
+                "town": business.town,
+                "phone": business.phone_e164,
+                "web_address": business.web_address,
+                "licence": business.licence,
+                "page_name": business.page_name,
+                "lead_email_is_set": business.lead_email is not None,
+            }
+        )
+    )
+
+
+def _set_business(context: Context, given: dict[str, Any]) -> Output:
     fields = {key: value for key, value in given.items() if value is not None}
     if fields:
         campaigns.update_business(context.business_id, **fields)
@@ -584,17 +632,36 @@ def registry() -> list[Tool]:
             _set_response_mode,
         ),
         Tool(
-            "set_business_details",
-            "Record the business's phone, web address, licence number and town, as the "
-            "owner gives them. Pass null for one the owner has not given.",
+            "get_campaign",
+            "This campaign as it stands now: its question, how readers respond, what "
+            "has been made, its mailings and the step it is on.",
+            _schema(),
+            Kind.LOOK,
+            _get_campaign,
+        ),
+        Tool(
+            "get_business",
+            "The business's record as it stands now, and whether the address that "
+            "leads are emailed to has been set.",
+            _schema(),
+            Kind.LOOK,
+            _get_business,
+        ),
+        Tool(
+            "set_business",
+            "Record the business's name, phone, web address, licence number and town, "
+            "as the owner gives them. Pass null for one the owner has not given or "
+            "that is not changing. The address leads are emailed to is not set here: "
+            "only the owner can set it, on the page.",
             _schema(
+                name=_OPTIONAL_TEXT,
                 phone=_OPTIONAL_TEXT,
                 web_address=_OPTIONAL_TEXT,
                 licence=_OPTIONAL_TEXT,
                 town=_OPTIONAL_TEXT,
             ),
             Kind.MAKE,
-            _set_business_details,
+            _set_business,
         ),
         Tool(
             "claim_page_name",

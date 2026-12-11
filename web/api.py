@@ -30,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
+from derivation.campaign_step import LABELS, campaign_step, steps_for
 from domain.errors import ValidationError
 from domain.types import TextDelta, User
 from seams.mailer import Mailer, SmtpMailer
@@ -75,6 +76,7 @@ from service.queries import (
     list_waves,
     search_contacts,
     get_business,
+    campaign_made,
     campaign_mailings,
     get_campaign,
     list_all_campaigns,
@@ -109,6 +111,27 @@ def _proof_client() -> PrintApi:
             "address_zip": os.environ["LOB_FROM_ZIP"],
         },
     )
+
+
+def _printer() -> PrintApi:
+    """The printer the drop sends to: the live Lob client. Injected as a dependency so
+    a test hands the drop a fake."""
+    return LobPrintApi(
+        os.environ["LOB_API_KEY"],
+        {
+            "name": os.environ["LOB_FROM_NAME"],
+            "address_line1": os.environ["LOB_FROM_LINE1"],
+            "address_city": os.environ["LOB_FROM_CITY"],
+            "address_state": os.environ["LOB_FROM_STATE"],
+            "address_zip": os.environ["LOB_FROM_ZIP"],
+        },
+    )
+
+
+def _printer_maker():
+    """Hands the drop route the way to build its printer, so the printer is built only
+    after the password is checked: a wrong password never needs the live key."""
+    return _printer
 
 
 def _guide_model() -> ModelClient:
@@ -522,6 +545,10 @@ def ui_campaign(request: Request, campaign_id: UUID):
         "campaign.html",
         {
             "campaign": campaign,
+            "steps": [(step, LABELS[step]) for step in steps_for(campaign)],
+            "step": campaign_step(
+                campaign, *campaign_made(campaign_id), campaign_mailings(campaign_id)
+            ),
             "business": get_business(campaign.business_id),
             "messages": conversation(campaign_id),
             "pane": latest_pane(campaign_id),
@@ -945,7 +972,12 @@ def ui_drops(request: Request):
 
 
 @app.post("/drops/run")
-def ui_run_drops(request: Request, password: str = Form(...), as_of: date = Form(...)):
+def ui_run_drops(
+    request: Request,
+    password: str = Form(...),
+    as_of: date = Form(...),
+    printer=Depends(_printer_maker),
+):
     """The one routed execution trigger (see module docstring). Same verb as the
     cron/CLI path; the password is deliberate-action friction, and fail-closed
     mirrors the webhook secret."""
@@ -956,20 +988,10 @@ def ui_run_drops(request: Request, password: str = Form(...), as_of: date = Form
         )
     if not hmac.compare_digest(password.encode(), secret.encode()):
         return JSONResponse(status_code=401, content={"detail": "wrong password"})
-    api = LobPrintApi(
-        os.environ["LOB_API_KEY"],
-        {
-            "name": os.environ["LOB_FROM_NAME"],
-            "address_line1": os.environ["LOB_FROM_LINE1"],
-            "address_city": os.environ["LOB_FROM_CITY"],
-            "address_state": os.environ["LOB_FROM_STATE"],
-            "address_zip": os.environ["LOB_FROM_ZIP"],
-        },
-    )
     return templates.TemplateResponse(
         request,
         "drops.html",
-        {"enabled": True, "default_as_of": as_of, "reports": run_drops(api, as_of)},
+        {"enabled": True, "default_as_of": as_of, "reports": run_drops(printer(), as_of)},
     )
 
 

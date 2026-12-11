@@ -180,3 +180,19 @@ def test_starting_a_campaign_makes_its_folder(clean_db, model, campaigns_root):
     campaign = get_campaign(campaign_id)
     assert (campaigns_root / campaign.folder / "cards").is_dir()
     assert get_business(campaign.business_id).name == "Acme Plumbing"
+
+
+def test_the_campaign_page_shows_the_strip_with_the_present_step_marked(clean_db, model):
+    campaign_id = start_campaign("Acme Plumbing", "Spring Push")
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert page.count('aria-current="step"') == 1
+    assert '<li class="now" aria-current="step">The question</li>' in page
+    assert "<li>The page</li>" in page and "<li>The answer</li>" in page
+
+    from service.campaigns import set_question, set_response_mode
+
+    set_question(campaign_id, "Does it pay?")
+    set_response_mode(campaign_id, "call")
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert '<li class="now" aria-current="step">The list</li>' in page
+    assert "The page" not in page

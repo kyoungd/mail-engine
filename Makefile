@@ -38,12 +38,12 @@ test: ## Run the test suite (fast, offline; e2e+integration deselected; truncate
 		       READONLY_DATABASE_URL="$${READONLY_DATABASE_URL%/*}/mailengine_test" && \
 		uv run pytest
 
-e2e: ## Partner-lifecycle journey (the live product; truncates mailengine_test, never dev)
+e2e: ## The partner journey and the three first-campaign journeys (truncates mailengine_test, never dev)
 	@set -a && . ./.env && set +a && \
 		uv run python scripts/ensure-test-db.py && \
 		export OWNER_DATABASE_URL="$${OWNER_DATABASE_URL%/*}/mailengine_test" \
 		       READONLY_DATABASE_URL="$${READONLY_DATABASE_URL%/*}/mailengine_test" && \
-		uv run pytest -m e2e tests/e2e/test_partner_journey.py -v
+		uv run pytest -m e2e tests/e2e/test_partner_journey.py tests/e2e/test_campaign_journey.py -v
 
 e2e-mail: ## PARKED to v1.1 — mail funnel vs the REAL Lob test env; rejoins `e2e` at un-park
 	@set -a && . ./.env && set +a && \

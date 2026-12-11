@@ -18,7 +18,7 @@ from service.cards import load_card
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
-    from web.api import _proof_client, app  # noqa: E402
+    from web.api import _printer_maker, _proof_client, app  # noqa: E402
 
 client = TestClient(app)
 
@@ -150,3 +150,24 @@ def test_a_campaign_with_no_customer_worth_is_refused_and_the_mailing_stays_a_dr
     assert "customer worth" in response.json()["detail"]
     assert _statuses(ready.campaign_id) == ["draft", "draft", "draft"]
     assert get_campaign(ready.campaign_id).status == "draft"
+
+
+def test_the_drop_builds_no_printer_until_the_password_is_right(planned, monkeypatch):
+    """The live printer is built from the live key. A wrong password, or no password
+    configured, must never get that far."""
+    built = []
+
+    def make():
+        built.append(1)
+        return FakePrintApi()
+
+    app.dependency_overrides[_printer_maker] = lambda: make
+    as_of = {"as_of": day(10).isoformat()}
+
+    monkeypatch.delenv("DROP_PASSWORD", raising=False)
+    assert client.post("/drops/run", data={"password": "x", **as_of}).status_code == 503
+    monkeypatch.setenv("DROP_PASSWORD", "right")
+    assert client.post("/drops/run", data={"password": "wrong", **as_of}).status_code == 401
+    assert built == []
+    assert client.post("/drops/run", data={"password": "right", **as_of}).status_code == 200
+    assert built == [1]

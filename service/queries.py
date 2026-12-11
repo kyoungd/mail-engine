@@ -326,6 +326,22 @@ def list_businesses() -> list[Business]:
             return [_business(r) for r in cur.fetchall()]
 
 
+def campaign_made(campaign_id: UUID) -> tuple[bool, bool, bool]:
+    """Whether the campaign has a list, a loaded card, and a loaded page."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select exists (select 1 from lists where campaign_id = %(c)s), "
+                "exists (select 1 from variants where campaign_id = %(c)s), "
+                "exists (select 1 from variants where campaign_id = %(c)s "
+                "and creative ? 'page')",
+                {"c": campaign_id},
+            )
+            row = cur.fetchone()
+            assert row is not None
+            return row[0], row[1], row[2]
+
+
 def campaign_mailings(campaign_id: UUID) -> list[Mailing]:
     """The campaign's mailings that have not been cancelled, in order."""
     with readonly_connection() as conn:

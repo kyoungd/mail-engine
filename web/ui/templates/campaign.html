@@ -8,6 +8,9 @@
   .message.owner { background: #eef3fb; }
   .message.guide { background: #f6f6f4; }
   .message.note { color: #666; font-size: .85rem; padding: 0 .8rem; margin: -.5rem 0 .6rem; }
+  .strip { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; padding: 0; margin: 0 0 1rem; font-size: .85rem; }
+  .strip li { list-style: none; margin: 0; padding: .15rem .6rem; border-radius: 1rem; background: #f0f0ee; color: #666; }
+  .strip li.now { background: #0b5cad; color: #fff; font-weight: 600; }
   .sitting { color: #666; font-size: .8rem; text-align: center; margin: 1rem 0; }
   .card-frame { width: 444px; height: 300px; overflow: hidden; border: 1px solid #999; margin-bottom: 1rem; }
   .check-frame { width: 100%; height: 360px; border: 1px solid #ccc; }
@@ -19,6 +22,9 @@
   <h1>{{ campaign.name }}</h1>
   <p>{{ business.name }} &middot; {{ campaign.status }}</p>
 </hgroup>
+<ol class="strip">
+  {% for name, label in steps %}<li{% if name == step %} class="now" aria-current="step"{% endif %}>{{ label }}</li>{% endfor %}
+</ol>
 
 <div class="chat-layout">
   <section>

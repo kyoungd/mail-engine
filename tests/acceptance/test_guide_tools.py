@@ -125,14 +125,16 @@ AREA = {
 }
 
 
-def _call(context: Context, name: str, **given):
+def _call(context: Context, name: str, /, **given):
     result, _ = run_tool(registry(), context, ToolCall(id="c", name=name, input=given))
     return result
 
 
 VALID = [
-    ("set_business_details", {"phone": "818 555 0142", "web_address": None,
-                              "licence": "CSLB 123456", "town": "Burbank"}),
+    ("get_campaign", {}),
+    ("get_business", {}),
+    ("set_business", {"name": None, "phone": "818 555 0142", "web_address": None,
+                      "licence": "CSLB 123456", "town": "Burbank"}),
     ("fit_check", {"worth_cents": 40000}),
     ("record_fit_check", {"worth_cents": 40000, "question": "Does it pay?", "warning": None}),
     ("set_response_mode", {"mode": "both"}),
@@ -156,6 +158,29 @@ VALID = [
     ("preview_mailing", {"mailing": 1}),
     ("request_mailing_approval", {"mailing": 1}),
 ]
+
+
+KINDS = {
+    Kind.LOOK: {
+        "get_campaign", "get_business", "fit_check", "list_categories", "find_place",
+        "count_list", "sample_list", "list_report", "address_check_cost", "job_status",
+        "show_card", "show_page", "preview_mailing",
+    },
+    Kind.MAKE: {
+        "set_business", "claim_page_name", "record_fit_check", "set_response_mode",
+        "fetch_list", "design_card", "build_page", "load_card", "plan_cycle",
+        "reschedule_mailing",
+    },
+    Kind.ASK: {"request_address_check", "request_mailing_approval"},
+}
+
+
+def test_every_tool_is_of_the_kind_this_list_says():
+    """Implementation-plan.md 8.3. A tool cannot change kind, appear, or go, without
+    this list changing with it."""
+    found = {kind: {tool.name for tool in registry() if tool.kind is kind} for kind in Kind}
+    assert found == KINDS
+    assert len(registry()) == sum(len(names) for names in KINDS.values()) == 25
 
 
 def test_the_valid_calls_cover_every_tool_in_the_registry():
@@ -194,7 +219,7 @@ def test_the_guide_cannot_spend_or_mark(clean_db, campaigns_root, owner_conn):
         ("record_fit_check", {"worth_cents": 0, "question": "", "warning": huge}),
         ("record_fit_check", {"worth_cents": 1, "question": str(other), "warning": str(other_wave)}),
         ("set_response_mode", {"mode": "approve_wave"}),
-        ("set_business_details", {"phone": "'; drop table waves; --", "web_address": huge,
+        ("set_business", {"name": None, "phone": "'; drop table waves; --", "web_address": huge,
                                   "licence": str(other_business), "town": None}),
         ("claim_page_name", {"page_name": "best"}),
         ("claim_page_name", {"page_name": "../../etc"}),
@@ -481,3 +506,48 @@ def test_a_fit_check_with_no_warning_stores_none(clean_db):
 def test_a_tool_that_changes_something_is_held_to_its_schema_by_the_provider():
     for tool in registry():
         assert tool.spec.strict is (tool.kind is not Kind.LOOK), tool.name
+
+
+def test_the_two_record_tools_say_how_things_stand_and_never_the_lead_address(
+    clean_db, campaigns_root
+):
+    from service.landing import set_lead_email
+
+    campaign_id = create_campaign(create_business("Acme Plumbing"), "Spring Push")
+    context = _context(campaign_id, designer_replies=2)
+    before = json.loads(_call(context, "get_campaign").content)
+    assert (before["name"], before["status"], before["step"]) == ("Spring Push", "draft", "question")
+    assert (before["has_a_list"], before["has_a_loaded_card"], before["has_a_loaded_page"]) == (
+        False, False, False,
+    )
+    assert before["mailings"] == [] and before["question"] is None
+    assert json.loads(_call(context, "get_business").content) == {
+        "name": "Acme Plumbing", "town": None, "phone": None, "web_address": None,
+        "licence": None, "page_name": None, "lead_email_is_set": False,
+    }
+
+    set_lead_email(context.business_id, "leads@acme.example")
+    for name, given in VALID:
+        if name == "reschedule_mailing":
+            break
+        assert not _call(context, name, **given).is_error, name
+    after = json.loads(_call(context, "get_campaign").content)
+    assert (after["question"], after["response_mode"], after["customer_worth_cents"]) == (
+        "Does it pay?", "both", 40000,
+    )
+    assert (after["has_a_list"], after["has_a_loaded_card"], after["has_a_loaded_page"]) == (
+        True, True, True,
+    )
+    assert after["step"] == "approve"
+    assert [(m["mailing"], m["status"], m["date"]) for m in after["mailings"]] == [
+        (1, "draft", FIRST),
+        (2, "draft", (datetime.fromisoformat(FIRST) + timedelta(weeks=4)).date().isoformat()),
+        (3, "draft", (datetime.fromisoformat(FIRST) + timedelta(weeks=8)).date().isoformat()),
+    ]
+    business = _call(context, "get_business").content
+    assert json.loads(business) == {
+        "name": "Acme Plumbing", "town": "Burbank", "phone": "+18185550142",
+        "web_address": None, "licence": "CSLB 123456", "page_name": "acme",
+        "lead_email_is_set": True,
+    }
+    assert "leads@acme.example" not in business

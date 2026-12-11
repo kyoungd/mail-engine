@@ -353,7 +353,83 @@ must now arrive on `PRIVATE_HOST`.
   `owner@example.test`, was `young`. One address-check test cleared every override
   and now removes only the verifier's.
 
-**Next:** stage 8. **Owed by the operator:**
+### Stage 8: the guide's whole first day (2026-12-11, not committed)
+
+- **The strip** on the campaign page: eight steps, the present one marked, no numbers.
+  `derivation/campaign_step.py` (pure). The step names are not in the design
+  documents; they were chosen here: the question, the list, the card, the page, the
+  plan, approval, mailed, the answer. A campaign answered by phone alone has no page
+  step. An approved mailing that has not been sent stays on "approval".
+- **The guide's instructions** (`guide/prompts/guide.md`) rewritten in the order of
+  `use-cases.md`: the business, the fit check, the question, what small numbers can
+  tell (before any money), how readers respond, the list, the address check, the
+  card, the page, the review and load, the three mailings, approval. Every number
+  comes from a tool or the owner.
+- **The registry is the plan's 25 tools.** Added `get_campaign` and `get_business`
+  (look). `set_business_details` is renamed `set_business` and takes the name too.
+  `test_guide_tools.py` holds the list of tools by kind.
+- **The drop route takes its printer as a dependency**, built only after the password
+  is checked.
+- **Three first-day journeys** (`tests/e2e/test_campaign_journey.py`), one per case in
+  `use-cases.md`, steps 1 to 22, through the real web application and database:
+  signed in by an emailed link; 412 found, 97 set aside, 315 ready; the address check
+  by the button, $15.75, 300 ready; the card designed twice and loaded; the page built
+  for cases 1 and 3; three mailings with reading dates; the state file at the end of
+  the sitting; 300 cards and one to the owner's address, $261.87; a typed "I approve"
+  approves nothing; the button approves as the signed-in address; a wrong drop
+  password sends nothing; the drop sends 301; the page answers a card's code in cases
+  1 and 3 and is a 404 in case 2. `make e2e` now runs these with the partner journey.
+- Suite: 1423 passed. `make e2e`: 4 passed. `make guide-check`: 4 passed, including
+  the real guide's first-day opening (it called `set_business` with the owner's
+  details). ruff and pyright clean.
+- **Seen for real:** the strip in the browser on two test campaigns.
+- **A real first day in the browser** (`mailengine_chatbox_dev`, campaign "First day
+  trial", phone only, with the rewritten instructions). The real guide recorded the
+  business, took the fit-check figures from the tool (99 cents, one customer in 909
+  cards), recorded the question, said the "small numbers" piece before any money,
+  counted laundromats in the directory and judged three too few on its own, fetched
+  the wider list (64 found, 52 ready), designed the card, asked for the address check
+  (skipped by its button), loaded the card, planned 29 Dec, 26 Jan and 23 Feb, and put
+  up the approval: 52 cards, $51.48. The strip had no page step and ended on
+  "Approval". The mailing was left unapproved.
+- **Seen in that run:** the guide called the address-check buttons "Approve / Decline";
+  they read "Check 52 addresses" and "Skip the check". Told "I am happy with the
+  card, get it ready", it loaded the card without the spoken review of step 10. A
+  directory count still takes minutes.
+- Two tests added after the stage's gate: what `get_campaign` and `get_business`
+  return (never the lead address), and that the drop builds no printer until the
+  password is right. Suite: 1425 passed.
+
+**Frozen tests changed in stage 8:** `test_guide_tools.py`: the tool rename, two tools
+added to the valid calls, the kinds list; its helper takes the tool name
+positionally, because a tool now has an input called `name`.
+
+**INCIDENT, 2026-12-11, during stage 8: `mailengine_dev` was wiped by a test run.**
+Claude ran `uv run pytest tests/acceptance/test_guide_tools.py` directly instead of
+through `make`. `.env` points at `mailengine_dev`, the `contact-engine` branch's
+database, and `tests/guard.py` allows that name. The run applied this branch's
+migrations 0014 to 0019 to it and truncated, with cascade, `contacts`, the intake
+tables, `events`, `waves`, `variants`, `pieces`, the tombstones and every table that
+references them. `partners` (9), `dnc_numbers` (12) and `api_requests` (376) remain.
+It held about 100,554 contacts on 2026-12-10. Production was not touched.
+
+**Rebuilt the same day, on the operator's word ("rebuild it on the contact-engine
+branch"),** by the recipe in that branch's notes of 2026-10-01: what was left was
+dumped to `~/db-backups/mailengine_dev-2026-12-11_after-wipe.dump` (it holds the 9
+partners, 12 DNC numbers, 12 DNC log rows, 1 DNC run and 376 API requests that
+survived); the database was dropped and recreated from `template0`; the
+contact-engine branch's 22 migrations and the grain swap were applied from a scratch
+worktree of that branch; `cslb-all.csv` loaded 84,072 and `fbn-ca-2026.csv` 18,359.
+Verified: 100,444 contacts, 102,431 intake rows, 0 duplicate phones, migrations
+through `0022.vouches`, none of this branch's tables. **Not restored:** partners
+beyond the two the migrations seed, DNC subscriptions, snapshots and the DNC check
+(every contact is unchecked), and anything that lived only in that database (rep
+intake, calls, memos, vouches, API requests).
+
+**Next:** stage 9. **Owed by the operator:**
+- **`mailengine_dev` after its rebuild** (see the incident above): reload DNC and
+  partners there if contact-engine work needs them. `tests/guard.py` still allows a
+  test run against `mailengine_dev`.
 - **Before this branch runs anywhere real:** set `PRIVATE_HOST`, and allow yourself
   with `python -m jobs.users_cli add <address>`.
 - **Refusals from production** (4.11): run
