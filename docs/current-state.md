@@ -104,7 +104,7 @@ seen three times; each time the re-run was clean. Three scratch databases
 (`me_scratch_*`) are left on the server from it. The designer's token use is not yet
 reported. A long landing address can wrap in the middle of the code on the card's back.
 
-**Stage 4, the list (2026-12-10, uncommitted when written):**
+**Stage 4, the list (2026-12-10; committed as `ed9a439`):**
 
 - **4.1 measured.** The directory holds 19% of the licence list's phones; where both
   hold a business the postcodes agree for 68%; confidence does not separate good
@@ -154,15 +154,85 @@ a list fetch loads; the folder beside the campaigns now also holds `directory`.
 in the chat. A list is rebuilt, not replaced, on each fetch; the latest is the
 campaign's list.
 
-**Next:** stage 5, the landing page. **Owed by the operator:**
-- **Refusals from production** (4.11). `mailengine_dev` holds none (0 tombstones, 0
-  marked). Production is not reachable from a session; run
+**After stage 4 (2026-12-11):** the operator set `LOB_AV_API_KEY` (live) and
+`ADDRESS_CHECK_COST_CENTS=5` (the Developer plan: 300 checks a month free, then 5¢).
+**The first real address check ran**: 59 addresses in 17 seconds; 36 deliverable, 16
+missing a unit, 3 with a needless unit, 2 with a wrong unit, 2 undeliverable; the list
+went from 59 ready to 53. Approving a check now clears an earlier skip.
+
+**Stage 5, the landing page (2026-12-11):**
+
+- `service/page_check.py`: the page is `creative["page"]`. Refused: an empty required
+  section, a headline or offer that is not the card's own words, a phone number that is
+  not the business's, markup, a colour that is not plain hex, a bad end date. Advice: no
+  proof, a long page. Only `load_card` requires the page (`no_page`, `page_refused`,
+  `no_lead_email`).
+- Migration 0017: `landing` as an event source, `leads`, `businesses.lead_email`.
+  Applied to `mailengine_test` and `mailengine_chatbox_dev` only. `page.form_submitted`
+  joins the event vocabulary.
+- `seams/mailer.py` (`SmtpMailer`, `FakeMailer`); `service/landing.py` (`landing_view`,
+  `record_visit`, `record_tap`, `set_lead_email`, `submit_lead`, `request_stop`).
+- `web/public.py`, a second application (`make run-public`, `PUBLIC_PORT`), with
+  `landing.html` and `landing_ended.html`. It imports nothing from `web.api`.
+- `guide/page_builder.py` and its instructions; guide tools `build_page` (MAKE) and
+  `show_page` (LOOK); the page pane; the lead-email box on the campaign page.
+- `scripts/make-test-pieces.py` makes pieces with the fake printer, in a `_dev` or
+  `_test` database only.
+- Suite: 1274 passed; ruff and pyright clean. `make guide-check`: 3 passed, including
+  the real page builder.
+- **Run for real, locally:** the guide built a page for a loaded card, told the owner
+  only they can set the lead email, and loaded card and page together. With three test
+  pieces, the public page opened by its code in a browser; a visit, a lead, a tap and
+  a stop each arrived on the right piece and contact; a link-preview agent recorded
+  nothing; an unknown business and a private path were 404.
+
+**Found by running it for real:** the provider refused the guide's 19 tools ("compiled
+grammar is too large"): every tool was sent as strict. A tool that takes no input is
+no longer sent as strict, and `tests/model/test_guide_tools_live.py` sends the whole
+registry to the real model. The ceiling is still near; stage 6 adds tools.
+
+**Calls beyond the plan in stage 5:** `submit_lead` takes the mailer as an argument,
+and `None` means the lead is kept and not emailed. `build_page` takes a brief (what
+the builder cannot read off the card). The "current page" shown for no code is the page
+of the business's latest *sent* mailing, so an unmailed draft is never public (C19); a
+business that has mailed nothing is a 404. Another business's code is treated as no
+code. The public application answers 404 where the framework would say 405, and has no
+documentation routes. A code is matched without regard to case.
+
+**Frozen tests changed in stage 5:**
+- `test_enum_ddl_parity.py`: reads `alter type … add value` from every migration, as
+  the plan's 5.2 named.
+- `test_cards.py`: **the plan was wrong here.** It says the stage 2 tests load cards in
+  call mode; they load in page mode, so requiring a page at load refused a dozen of
+  them. Their helper now writes a clean page for a page-mode card, and one test
+  ("a page file is carried") carries a whole page where it carried one field. No
+  assertion about a card changed.
+- `test_guide_tools.py`: two tools join the valid calls; the scripted model hands back
+  a card and a page in each reply; the hostile calls and the forbidden names grew
+  (`request_stop`, `submit_lead`, `set_lead_email`); three more counts are asserted
+  zero.
+
+**Not done in stage 5 (step 5.7):** the public application is not on the internet. No
+domain or host exists yet, so "a page opens from a phone on another network" and "a
+link pasted into a message app" were not tried; the second was tried with the agent
+names only. No lead email was sent: `SMTP_*` is not set, so the one real lead is kept
+as not emailed.
+
+**Known:** a failed reply leaves the owner's message in the conversation, so a retry
+shows it twice. A `HEAD` request to a landing page is a 404. The stop link acts on one
+press, with no second question. The test stop in `mailengine_chatbox_dev` marked one
+real directory business do not mail, with its tombstone. Markdown still shows as raw
+characters in the chat.
+
+**Next:** stage 6, the cycle and the approval. **Owed by the operator:**
+- **Refusals from production** (4.11): run
   `python -m jobs.campaign_cli refusals carry --from mailengine_prod --dry-run` against
   the chatbox database, then without `--dry-run`, before a real list is mailed.
-- **The price of an address check** (`ADDRESS_CHECK_COST_CENTS`) and a live
-  `LOB_AV_API_KEY`: the check has never been run for real.
-- The real `LANDING_DOMAIN`, the true card price, hosting and domain, where the real
-  campaign runs.
+- **A domain and a host for the landing pages** (`LANDING_DOMAIN` is still
+  `pages.example`), with a wildcard address record and certificate, and the public
+  application served there. Then the rest of 5.7.
+- **`SMTP_*`**, so a lead reaches the owner.
+- The true card price, and where the real campaign runs.
 
 ## Found: freshness measured the check, not the list (fixed — `d440dae`, `prod-2026-09-13`)
 

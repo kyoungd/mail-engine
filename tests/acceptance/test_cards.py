@@ -3,6 +3,7 @@
 checked with the campaign's response mode; a refused card creates nothing."""
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from service.campaigns import (
     set_question,
     set_response_mode,
 )
-from service.cards import card_problems, load_card
+from service.cards import card_problems, load_card, page_problems
 from service.queries import get_campaign, get_variant, list_variants
 from service.waves import approve_wave, draft_wave, preview_audience
 from tests.factories import new_contact
@@ -50,7 +51,7 @@ CALL_BACK = _side("<p>Call (555) 555-0100 and mention code ESTIMATE.</p>")
 
 def _campaign(mode: str = "page", business: str = "Acme Plumbing", name: str = "Spring Push",
               page_name: str | None = "acme"):
-    business_id = create_business(business)
+    business_id = create_business(business, phone="818 555 0142")
     if page_name:
         claim_page_name(business_id, page_name)
     campaign_id = create_campaign(business_id, name)
@@ -58,6 +59,19 @@ def _campaign(mode: str = "page", business: str = "Acme Plumbing", name: str = "
     set_response_mode(campaign_id, mode)
     set_customer_worth(campaign_id, 40000)
     return campaign_id
+
+
+PAGE = {
+    "headline": "A leak will not wait.",
+    "offer": "A leak will not wait.",
+    "offer_ends": None,
+    "action": "call",
+    "button_text": "Call now",
+    "next_promise": "We answer from 8 to 5 on weekdays.",
+    "proof": {"licence": "C36 123456"},
+    "colours": {"background": "#ffffff", "text": "#1a1a1a", "accent": "#0b5cad"},
+}
+NO_PAGE = {}
 
 
 def _write_card(campaigns_root: Path, campaign_id, card_name: str = "headline-led", *,
@@ -70,7 +84,10 @@ def _write_card(campaigns_root: Path, campaign_id, card_name: str = "headline-le
     (folder / "variant.json").write_text(json.dumps(
         {"size": "6x9", "mail_type": "usps_first_class", "qr": QR} if meta is None else meta
     ))
-    if page is not None:
+    if page is None and get_campaign(campaign_id).response_mode in ("page", "both"):
+        words = " ".join(re.sub(r"<[^>]+>", " ", front or PAGE["headline"]).split())
+        page = {**PAGE, "headline": words, "offer": words}
+    if page:
         (folder / "page.json").write_text(json.dumps(page))
     return folder
 
@@ -126,9 +143,10 @@ def test_the_landing_address_is_set_from_the_business_not_the_card(clean_db, cam
 
 def test_a_page_file_is_carried_with_the_card(clean_db, campaigns_root):
     campaign_id = _campaign()
-    _write_card(campaigns_root, campaign_id, page={"headline": "Book a free estimate"})
+    page = {**PAGE, "button_text": "Book a free estimate"}
+    _write_card(campaigns_root, campaign_id, page=page)
     creative = get_variant(load_card(campaign_id, "headline-led")).creative
-    assert creative["page"] == {"headline": "Book a free estimate"}
+    assert creative["page"] == page
 
 
 def test_a_call_card_needs_no_page_name_and_gets_no_landing_address(clean_db, campaigns_root):
@@ -356,3 +374,46 @@ def test_without_a_renderer_nothing_is_rendered_and_overflow_is_not_judged(
     campaign_id = _campaign()
     _write_card(campaigns_root, campaign_id)
     assert "overflow" not in [p.name for p in card_problems(campaign_id, "headline-led")]
+
+
+@pytest.mark.parametrize("mode", ["page", "both"])
+def test_a_page_campaign_s_card_with_no_page_is_refused_at_load_and_not_at_design(
+    clean_db, campaigns_root, mode
+):
+    campaign_id = _campaign(mode)
+    _write_card(
+        campaigns_root, campaign_id, page=NO_PAGE,
+        back=_side("<p>See it: acme.pages.example/{{mailer_code}} code ESTIMATE</p>"),
+        meta={"size": "6x9", "qr": QR, "offer_code": "ESTIMATE"},
+    )
+    assert card_problems(campaign_id, "headline-led") == []
+    with _refused("no_page"):
+        load_card(campaign_id, "headline-led")
+    assert list_variants() == []
+
+
+def test_a_page_the_checker_refuses_is_refused_at_load_with_its_problems(
+    clean_db, campaigns_root
+):
+    campaign_id = _campaign()
+    page = {**PAGE, "headline": "Burst pipe? Call 818-555-0199", "colours": {}}
+    assert PAGE["offer"] == PAGE["headline"]
+    _write_card(campaigns_root, campaign_id, page=page)
+    assert card_problems(campaign_id, "headline-led") == []
+    assert {p.name for p in page_problems(campaign_id, "headline-led") if p.refuses} == {
+        "not_on_card", "wrong_phone", "bad_colour",
+    }
+    with pytest.raises(ValidationError) as refusal:
+        load_card(campaign_id, "headline-led")
+    assert refusal.value.code == "page_refused"
+    for name in ("not_on_card", "wrong_phone", "bad_colour"):
+        assert name in str(refusal.value)
+    assert list_variants() == []
+
+
+def test_a_page_campaign_s_card_with_a_clean_page_loads(clean_db, campaigns_root):
+    campaign_id = _campaign()
+    _write_card(campaigns_root, campaign_id)
+    assert page_problems(campaign_id, "headline-led") == []
+    page = get_variant(load_card(campaign_id, "headline-led")).creative["page"]
+    assert page == {**PAGE, "offer": "A leak will not wait."}

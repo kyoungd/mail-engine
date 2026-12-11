@@ -25,8 +25,22 @@
     pane.appendChild(iframe);
   }
 
+  function showPage(what) {
+    if (!/^[a-z0-9-]+$/.test(what.card_name || "")) return;
+    pane.textContent = "";
+    var title = document.createElement("h3");
+    title.textContent = "Landing page: " + what.card_name;
+    var iframe = document.createElement("iframe");
+    iframe.setAttribute("sandbox", "");
+    iframe.className = "page-frame";
+    iframe.src = "/campaigns/" + campaign + "/pane/page/" + what.card_name + "?t=" + Date.now();
+    pane.appendChild(title);
+    pane.appendChild(iframe);
+  }
+
   function showPane(what) {
     if (what && what.show === "check") return showCheck(what);
+    if (what && what.show === "page") return showPage(what);
     if (!what || what.show !== "card" || !/^[a-z0-9-]+$/.test(what.card_name || "")) return;
     pane.textContent = "";
     var title = document.createElement("h3");

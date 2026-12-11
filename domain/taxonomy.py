@@ -9,6 +9,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "piece.returned",
         "page.visit",
         "page.cta_click",
+        "page.form_submitted",
         "call.inbound",
         "call.missed",
         "call.answered",

@@ -1,0 +1,31 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{ business.name }}</title>
+<style nonce="{{ nonce }}">
+  :root { --bg: {{ colours.background }}; --text: {{ colours.text }}; --accent: {{ colours.accent }}; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 18px/1.45 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 1.25rem 1.1rem 2.5rem; }
+  h1 { font-size: 1.9rem; line-height: 1.15; margin: .4rem 0 .8rem; }
+  .offer { font-size: 1.15rem; margin: 0 0 .4rem; }
+  .ends { margin: 0 0 1rem; font-size: .95rem; }
+  .action { margin: 1.1rem 0; }
+  .button { display: block; width: 100%; padding: .95rem 1rem; border: 0; border-radius: .5rem;
+            background: var(--accent); color: #fff; font: inherit; font-weight: 700;
+            text-align: center; text-decoration: none; cursor: pointer; }
+  label { display: block; margin: .7rem 0 .2rem; font-size: .95rem; }
+  input, textarea { width: 100%; padding: .7rem; font: inherit; border: 1px solid #888;
+                    border-radius: .4rem; background: #fff; color: #111; }
+  .also { position: absolute; left: -9999px; }
+  .promise { font-size: .95rem; margin: .6rem 0 0; }
+  .notice { padding: .8rem 1rem; border: 2px solid var(--accent); border-radius: .5rem; margin: 1rem 0; }
+  .proof { margin: 1.4rem 0; padding: 0; list-style: none; font-size: .98rem; }
+  .proof li { margin: .35rem 0; }
+  footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #bbb; font-size: .95rem; }
+  footer p { margin: .2rem 0; }
+  .stop { margin-top: 1.2rem; }
+  .stop button { background: none; border: 0; padding: 0; font: inherit; font-size: .9rem;
+                 color: inherit; text-decoration: underline; cursor: pointer; }
+</style>

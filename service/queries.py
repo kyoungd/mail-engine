@@ -281,7 +281,9 @@ def list_variants() -> list[Variant]:
             ]
 
 
-_BUSINESS_COLS = "id, name, page_name, phone_e164, web_address, licence, town, created_at"
+_BUSINESS_COLS = (
+    "id, name, page_name, phone_e164, web_address, licence, town, created_at, lead_email"
+)
 _CAMPAIGN_COLS = (
     "id, business_id, name, status, question, response_mode, customer_worth_cents, "
     "folder, created_at, fit_warning"
@@ -291,7 +293,7 @@ _CAMPAIGN_COLS = (
 def _business(row) -> Business:
     return Business(
         id=row[0], name=row[1], page_name=row[2], phone_e164=row[3], web_address=row[4],
-        licence=row[5], town=row[6], created_at=row[7],
+        licence=row[5], town=row[6], created_at=row[7], lead_email=row[8],
     )
 
 

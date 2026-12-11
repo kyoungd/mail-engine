@@ -10,7 +10,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 LOWER = ("service", "derivation", "resolution", "domain")
 UPPER = {"guide", "web", "jobs"}
-ADAPTERS = {"LobPrintApi", "AnthropicModel", "ChromeRenderer", "LobAddressVerifier"}
+ADAPTERS = {
+    "LobPrintApi", "AnthropicModel", "ChromeRenderer", "LobAddressVerifier", "SmtpMailer",
+}
 NO_ADAPTERS = (*LOWER, "guide")
 
 

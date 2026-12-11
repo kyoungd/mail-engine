@@ -81,3 +81,7 @@ DEFAULT_PARAMS = Params()
 # predict whether its address agrees, except in the lowest band. So only that band is
 # set aside, and the address check, not this number, is what protects a mailing.
 DIRECTORY_DOUBTFUL_BELOW = 0.1
+
+# A public form attracts junk. More sent forms than this from one card's code are
+# dropped (landing-flow.md step 7).
+LEADS_PER_CODE = 5

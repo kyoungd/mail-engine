@@ -1,5 +1,6 @@
 """The chatbox's tables, grown by each migration of the implementation plan.
-Migration 0016 (4.3): the list tables and the job rows."""
+Migration 0016 (4.3): the list tables and the job rows. Migration 0017 (5.2): the
+landing page's records."""
 
 import os
 from urllib.parse import urlsplit
@@ -106,3 +107,33 @@ def test_the_read_only_role_can_read_the_list_tables(owner_conn):
             cur.execute("select has_table_privilege(%s, %s, 'select')", (role, table))
             row = cur.fetchone()
             assert row is not None and row[0], table
+
+
+def test_the_landing_records_exist(owner_conn):
+    with owner_conn.cursor() as cur:
+        cur.execute("select to_regclass('public.leads')")
+        row = cur.fetchone()
+        assert row is not None and row[0] is not None
+        cur.execute(
+            "select column_name from information_schema.columns where table_name = 'leads'"
+        )
+        assert {r[0] for r in cur.fetchall()} == {
+            "id", "piece_id", "contact_id", "campaign_id", "business_id", "name", "phone",
+            "message", "submitted_at", "emailed_at",
+        }
+        cur.execute(
+            "select 1 from information_schema.columns "
+            "where table_name = 'businesses' and column_name = 'lead_email'"
+        )
+        assert cur.fetchone() is not None
+        cur.execute("select 'landing' = any(enum_range(null::event_source)::text[])")
+        row = cur.fetchone()
+        assert row is not None and row[0]
+
+
+def test_the_read_only_role_can_read_leads(owner_conn):
+    role = urlsplit(os.environ["READONLY_DATABASE_URL"]).username
+    with owner_conn.cursor() as cur:
+        cur.execute("select has_table_privilege(%s, 'leads', 'select')", (role,))
+        row = cur.fetchone()
+        assert row is not None and row[0]

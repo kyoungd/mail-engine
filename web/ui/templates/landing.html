@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+{% include "landing_head.html" %}
+</head>
+<body>
+<main>
+  <h1>{{ page.headline }}</h1>
+  <p class="offer">{{ page.offer }}</p>
+  {% if page.offer_ends %}<p class="ends">Offer ends {{ page.offer_ends }}.</p>{% endif %}
+
+  {% if notice == "sent" %}
+  <p class="notice">Thank you. {{ page.next_promise }}</p>
+  {% else %}
+  {% if notice and notice != "stopped" %}<p class="notice">{{ notice }}</p>{% endif %}
+  <div class="action">
+    {% if page.action in ("call", "both") and business.phone_e164 %}
+    <a class="button" id="call" href="tel:{{ business.phone_e164 }}"
+       {% if code %}data-tap="/{{ code }}/tap"{% endif %}>{{ page.button_text if page.action == "call" else "Call " ~ phone }}</a>
+    {% endif %}
+    {% if page.action in ("form", "both") and code %}
+    <form method="post" action="/{{ code }}/lead">
+      <label for="name">Your name</label>
+      <input id="name" name="name" required maxlength="200" autocomplete="name">
+      <label for="phone">Your phone number</label>
+      <input id="phone" name="phone" type="tel" required maxlength="40" autocomplete="tel">
+      <label for="message">Anything we should know (optional)</label>
+      <textarea id="message" name="message" rows="3" maxlength="2000"></textarea>
+      <div class="also" aria-hidden="true">
+        <label for="website">Leave this empty</label>
+        <input id="website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+      <p><button class="button" type="submit">{{ page.button_text }}</button></p>
+    </form>
+    {% endif %}
+    <p class="promise">{{ page.next_promise }}</p>
+  </div>
+  {% endif %}
+
+  {% set proof = page.proof or {} %}
+  {% if proof.licence or proof.years or proof.review %}
+  <ul class="proof">
+    {% if proof.licence %}<li>Licence {{ proof.licence }}</li>{% endif %}
+    {% if proof.years %}<li>{{ proof.years }}</li>{% endif %}
+    {% if proof.review and proof.review.text %}
+    <li>&ldquo;{{ proof.review.text }}&rdquo;{% if proof.review.name %} &mdash; {{ proof.review.name }}{% endif %}</li>
+    {% endif %}
+  </ul>
+  {% endif %}
+
+  {% include "landing_foot.html" %}
+</main>
+{% if code and page.action in ("call", "both") %}
+<script nonce="{{ nonce }}">
+  (function () {
+    var call = document.getElementById("call");
+    if (call && call.dataset.tap && navigator.sendBeacon) {
+      call.addEventListener("click", function () { navigator.sendBeacon(call.dataset.tap); });
+    }
+  })();
+</script>
+{% endif %}
+</body>
+</html>

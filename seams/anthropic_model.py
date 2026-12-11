@@ -8,7 +8,10 @@ official library. The library's client is injected.
   back unchanged on the next turn of the sitting: the model's reasoning blocks are only
   valid in the conversation that produced them (correction C9).
 - A tool's input is checked against its schema here as well as by the provider
-  (`strict`), so a bad call is a typed error and never reaches a handler.
+  (`strict`), so a bad call is a typed error and never reaches a handler. A tool
+  that takes no input is not sent as strict: there is nothing to constrain, and the
+  provider refuses a request whose strict schemas compile too large (found 2026-12-11
+  at 19 tools; `tests/model/test_guide_tools_live.py` sends the whole registry).
 """
 
 from collections.abc import Iterator
@@ -104,7 +107,7 @@ class AnthropicModel:
                     "name": spec.name,
                     "description": spec.description,
                     "input_schema": spec.input_schema,
-                    "strict": True,
+                    **({"strict": True} if spec.input_schema.get("properties") else {}),
                 }
                 for spec in sorted(tools, key=lambda spec: spec.name)
             ]

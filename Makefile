@@ -3,7 +3,7 @@
 # DB=<name> points migrate/run/console/seed-contacts at another database on the same
 # server (one checkout and one .env serve every branch). Unset: .env's own.
 DBSWITCH = $(if $(DB),export OWNER_DATABASE_URL="$${OWNER_DATABASE_URL%/*}/$(DB)" READONLY_DATABASE_URL="$${READONLY_DATABASE_URL%/*}/$(DB)" && ,)
-.PHONY: help up down migrate run console test e2e e2e-mail integration seed-contacts lint fmt nuke
+.PHONY: help up down migrate run run-public console test e2e e2e-mail integration seed-contacts lint fmt nuke
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -23,6 +23,10 @@ migrate: ## Apply migrations as the owner role, then the grain swap (ground rule
 run: ## Start the web window (sources .env)
 	@set -a && . ./.env && set +a && $(DBSWITCH)\
 		uv run uvicorn web.api:app --host 127.0.0.1 --port $${WEB_PORT:?WEB_PORT not set in .env}
+
+run-public: ## Start the public landing pages (sources .env)
+	@set -a && . ./.env && set +a && $(DBSWITCH)\
+		uv run uvicorn web.public:app --host 127.0.0.1 --port $${PUBLIC_PORT:?PUBLIC_PORT not set in .env}
 
 console: ## Operator menu over the partner/DNC CLIs (sources .env)
 	@set -a && . ./.env && set +a && $(DBSWITCH)PYTHONPATH=. uv run python -m jobs.console

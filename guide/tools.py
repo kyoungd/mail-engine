@@ -171,6 +171,38 @@ def _show_card(context: Context, given: dict[str, Any]) -> Output:
     )
 
 
+def _build_page(context: Context, given: dict[str, Any]) -> Output:
+    from guide.page_builder import build_page
+
+    if context.model is None:
+        raise ValidationError("no_builder", "no model is available to build a page")
+    result = build_page(context, given["card_name"], given["brief"], context.model)
+    return Output(
+        json.dumps(
+            {
+                "card_name": result.card_name,
+                "written": result.written,
+                "cannot_be_done": result.cannot_be_done,
+                "refused": result.refused,
+                "attempts": result.attempts,
+                "reasons": result.reasons,
+                "problems": _problem_lines(result.problems),
+            }
+        ),
+        pane={"show": "page", "card_name": result.card_name} if result.written else None,
+    )
+
+
+def _show_page(context: Context, given: dict[str, Any]) -> Output:
+    problems = cards.page_problems(context.campaign_id, given["card_name"])
+    if any(problem.name == "no_page" for problem in problems):
+        raise ValidationError("no_page", f"card {given['card_name']} has no page yet")
+    return Output(
+        json.dumps({"card_name": given["card_name"], "problems": _problem_lines(problems)}),
+        pane={"show": "page", "card_name": given["card_name"]},
+    )
+
+
 _CRITERIA: dict[str, dict[str, Any]] = {
     "categories": {
         "type": "array", "items": {"type": "string"},
@@ -467,9 +499,32 @@ def registry() -> list[Tool]:
             _show_card,
         ),
         Tool(
+            "build_page",
+            "Have the page builder fill the landing page for a card that exists, and "
+            "write it beside the card. The brief is what the builder cannot read off "
+            "the card: call, form or both; what the owner promises happens next; any "
+            "proof the owner gave (years in the town, one review and who said it); "
+            "when the offer ends. It returns the builder's reasons and any problems "
+            "the checker found, or what cannot be done on a standard page. A page the "
+            "card already has is replaced.",
+            _schema(card_name=_NAME, brief={"type": "string"}),
+            Kind.MAKE,
+            _build_page,
+        ),
+        Tool(
+            "show_page",
+            "Show a card's landing page in the pane, as a phone shows it, and return "
+            "what the checker says about it.",
+            _schema(card_name=_NAME),
+            Kind.LOOK,
+            _show_page,
+        ),
+        Tool(
             "load_card",
             "Make a checked card ready to be mailed by this campaign. Nothing is sent "
-            "or spent. Do this once the owner is happy with the card.",
+            "or spent. Do this once the owner is happy with the card and, for a "
+            "campaign answered on a page, with its page: a card with no page, or with "
+            "a form and no address to email a lead to, is refused.",
             _schema(card_name=_NAME),
             Kind.MAKE,
             _load_card,

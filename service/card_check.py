@@ -106,6 +106,11 @@ def _read(html: str) -> _Reader:
     return reader
 
 
+def visible_text(html: str) -> str:
+    """The words a reader sees on one side of a card, on one line."""
+    return " ".join(" ".join(_read(html).text).split())
+
+
 def _check_side(side: str, html: str, size: str | None) -> list[Problem]:
     problems: list[Problem] = []
     reader = _read(html)

@@ -141,6 +141,19 @@ class FakeResponseFeed:
 
 
 @dataclass
+class FakeMailer:
+    """Records what it was asked to send. `fail=True` refuses every send."""
+
+    fail: bool = False
+    sent: list[tuple[str, str, str]] = field(default_factory=list)
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        if self.fail:
+            raise OSError("the mail server refused the message")
+        self.sent.append((to, subject, body))
+
+
+@dataclass
 class FakeSender:
     sent: list[tuple[str, str]] = field(default_factory=list)
 

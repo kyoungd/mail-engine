@@ -39,7 +39,9 @@ from seams.anthropic_model import AnthropicModel
 from seams.card_renderer import CardRenderer, ChromeRenderer, find_chrome
 from seams.model import ModelClient
 from service.campaigns import conversation, latest_pane, start_campaign
-from service.cards import read_card_side
+from service.cards import read_card, read_card_side
+from service.landing import LandingView, set_lead_email
+from web.public import render_landing
 from jobs.drop import run_drops
 from service.contacts import (
     load_list,
@@ -461,6 +463,31 @@ def ui_pane_card(campaign_id: UUID, card_name: str, side: str):
     return HTMLResponse(
         html.replace("{{mailer_code}}", _PREVIEW_MAILER_CODE),
         headers={"Content-Security-Policy": "sandbox"},
+    )
+
+
+@app.get("/campaigns/{campaign_id}/pane/page/{card_name}")
+def ui_pane_page(campaign_id: UUID, card_name: str):
+    """A card's landing page as the public application's own template shows it, with a
+    sample code, sandboxed: nothing on it can be sent from here."""
+    page = read_card(campaign_id, card_name).get("page")
+    if page is None:
+        raise ValidationError("no_page", f"card {card_name} has no page yet")
+    business = get_business(get_campaign(campaign_id).business_id)
+    view = LandingView(business, page, coded=True, ended=False)
+    return HTMLResponse(
+        render_landing(view, _PREVIEW_MAILER_CODE, nonce="preview"),
+        headers={"Content-Security-Policy": "sandbox"},
+    )
+
+
+@app.post("/businesses/{business_id}/lead-email")
+def ui_set_lead_email(business_id: UUID, email: str = Form(...), campaign: UUID | None = None):
+    """Where a lead from the landing page is emailed. The owner's own form: the guide
+    has no tool for it."""
+    set_lead_email(business_id, email)
+    return RedirectResponse(
+        f"/campaigns/{campaign}" if campaign else "/campaigns", status_code=303
     )
 
 

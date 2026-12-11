@@ -112,7 +112,7 @@ def test_the_system_text_is_sent_as_one_cached_block():
     ]
 
 
-def test_tools_are_sent_strict_and_in_name_order():
+def test_tools_are_sent_in_name_order_and_strict_when_they_take_input():
     other = ToolSpec(name="a_tool", description="first by name", input_schema={
         "type": "object", "properties": {}, "required": [], "additionalProperties": False,
     })
@@ -120,7 +120,7 @@ def test_tools_are_sent_strict_and_in_name_order():
     _run(client, tools=[SPEC, other])
     assert client.requests[0]["tools"] == [
         {"name": "a_tool", "description": "first by name",
-         "input_schema": other.input_schema, "strict": True},
+         "input_schema": other.input_schema},
         {"name": "fit_check", "description": SPEC.description,
          "input_schema": SPEC.input_schema, "strict": True},
     ]

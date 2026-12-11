@@ -1,0 +1,14 @@
+<footer>
+  <p><strong>{{ business.name }}</strong></p>
+  {% if business.town %}<p>{{ business.town }}</p>{% endif %}
+  {% if phone %}<p>{{ phone }}</p>{% endif %}
+  {% if notice == "stopped" %}
+  <p class="notice">Done. We will not mail this address again.</p>
+  {% elif code %}
+  <form class="stop" method="post" action="/{{ code }}/stop">
+    <button type="submit">Don't mail me again</button>
+  </form>
+  {% elif phone %}
+  <p class="stop">To stop receiving our mail, call us at {{ phone }}.</p>
+  {% endif %}
+</footer>

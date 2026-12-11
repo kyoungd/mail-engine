@@ -58,6 +58,7 @@ class Business:
     licence: str | None
     town: str | None
     created_at: datetime
+    lead_email: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

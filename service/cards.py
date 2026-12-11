@@ -9,6 +9,10 @@ is.
 In a campaign answered on a page, the landing address is set here from the business's
 page name and LANDING_DOMAIN, never taken from the card: a card that points elsewhere
 would print, and its responses would never be counted.
+
+Only loading requires the page (implementation-plan.md 5.1): a campaign answered on a
+page takes no card without one, or with a page the checker refuses. Checking a card
+never judges its page, so the designer is not refused for a page it does not write.
 """
 
 import json
@@ -23,6 +27,8 @@ from domain.errors import ValidationError
 from seams.card_renderer import CardRenderer
 from service.campaigns import write_whole
 from service.card_check import BLEED_INCHES, Problem, check_card
+from service.page_check import check_page
+from service.queries import get_business, get_campaign
 from service.waves import create_variant, update_variant
 
 _CARD_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -104,6 +110,27 @@ def write_card(
     write_whole(card / "front.html", front)
     write_whole(card / "back.html", back)
     write_whole(card / "variant.json", json.dumps(meta, indent=2) + "\n")
+
+
+def write_page(campaign_id: UUID, card_name: str, page: dict[str, Any]) -> None:
+    """Write a card's page beside it, replacing any there."""
+    folder, _, _, _ = _campaign(campaign_id)
+    card = _card_folder(folder, card_name)
+    if not card.is_dir():
+        raise ValidationError("no_card", f"the campaign has no card named {card_name}")
+    write_whole(card / "page.json", json.dumps(page, indent=2) + "\n")
+
+
+def read_card(campaign_id: UUID, card_name: str) -> dict[str, Any]:
+    """The card's creative as its files give it, with its page if it has one."""
+    folder, _, _, _ = _campaign(campaign_id)
+    return _read_card(folder, card_name)[0]
+
+
+def page_problems(campaign_id: UUID, card_name: str) -> list[Problem]:
+    """What the page checker says of a card's page. The card itself is not judged."""
+    business = get_business(get_campaign(campaign_id).business_id)
+    return check_page(read_card(campaign_id, card_name), business)
 
 
 def read_card_side(campaign_id: UUID, card_name: str, side: str) -> str:
@@ -189,6 +216,24 @@ def load_card(
                 f"it prints {', '.join(sorted(printed))}",
             )
         creative["landing_url"] = f"https://{host}/{{{{mailer_code}}}}"
+
+        if "page" not in creative:
+            raise ValidationError(
+                "no_page", f"card {card_name} has no page, and this campaign is answered on one"
+            )
+        business = get_business(get_campaign(campaign_id).business_id)
+        refusing = [p for p in check_page(creative, business) if p.refuses]
+        if refusing:
+            raise ValidationError(
+                "page_refused",
+                f"card {card_name}'s page is refused: "
+                + "; ".join(f"{p.name}: {p.detail}" for p in refusing),
+            )
+        if creative["page"]["action"] in ("form", "both") and not business.lead_email:
+            raise ValidationError(
+                "no_lead_email",
+                "the page has a form, and the business has no address to send a lead to",
+            )
 
     name = f"{folder.replace('/', '-')}-{card_name}"
     hypothesis = own_hypothesis or question

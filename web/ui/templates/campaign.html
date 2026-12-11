@@ -11,6 +11,7 @@
   .sitting { color: #666; font-size: .8rem; text-align: center; margin: 1rem 0; }
   .card-frame { width: 444px; height: 300px; overflow: hidden; border: 1px solid #999; margin-bottom: 1rem; }
   .check-frame { width: 100%; height: 360px; border: 1px solid #ccc; }
+  .page-frame { width: 390px; max-width: 100%; height: 700px; border: 1px solid #999; }
   .card-frame iframe { width: 888px; height: 600px; border: 0; transform: scale(.5); transform-origin: top left; }
 </style>
 
@@ -38,6 +39,14 @@
     <form method="post" action="/campaigns/{{ campaign.id }}/done">
       <button type="submit" class="secondary">Done for today</button>
     </form>
+    <form method="post" action="/businesses/{{ business.id }}/lead-email?campaign={{ campaign.id }}">
+      <label for="lead-email">Email leads from the landing page to</label>
+      <fieldset role="group">
+        <input id="lead-email" name="email" type="email" required
+               value="{{ business.lead_email or '' }}" placeholder="you@yourbusiness.com">
+        <button type="submit" class="secondary">Save</button>
+      </fieldset>
+    </form>
   </section>
 
   <section id="pane" data-campaign="{{ campaign.id }}"
@@ -46,5 +55,5 @@
   </section>
 </div>
 
-<script src="/static/chat.js"></script>
+<script src="/static/chat.js?v=5"></script>
 {% endblock %}

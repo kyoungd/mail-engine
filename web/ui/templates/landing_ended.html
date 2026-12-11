@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+{% include "landing_head.html" %}
+</head>
+<body>
+<main>
+  <h1>This offer has ended.</h1>
+  <p class="offer">The offer from {{ business.name }} ended on {{ page.offer_ends }}.</p>
+  {% if business.phone_e164 %}
+  <p>You can still reach us.</p>
+  <div class="action"><a class="button" href="tel:{{ business.phone_e164 }}">Call {{ phone }}</a></div>
+  {% endif %}
+  {% include "landing_foot.html" %}
+</main>
+</body>
+</html>

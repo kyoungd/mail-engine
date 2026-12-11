@@ -1,6 +1,6 @@
 """Enums mirroring the DDL's `create type ... as enum` definitions exactly.
 The values are the SQL labels verbatim; tests/acceptance/test_enum_ddl_parity.py
-asserts they cannot drift from migration 0001."""
+asserts they cannot drift from the migrations."""
 
 from enum import StrEnum
 
@@ -39,6 +39,7 @@ class EventSource(StrEnum):
     NMC = "nmc"
     HUMAN = "human"
     SYSTEM = "system"
+    LANDING = "landing"
 
 
 # Maps each SQL enum type name to its Python enum, for the parity test.
