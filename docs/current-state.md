@@ -426,7 +426,50 @@ beyond the two the migrations seed, DNC subscriptions, snapshots and the DNC che
 (every contact is unchecked), and anything that lived only in that database (rep
 intake, calls, memos, vouches, API requests).
 
-**Next:** stage 9. **Owed by the operator:**
+### Stage 9: the first real mailing (started 2026-12-11; waiting on the operator)
+
+Built, not committed:
+- `scripts/campaign-rehearsal.sh` (9.1): `check`, `create <email>`, `serve`,
+  `addresses <campaign-id> <email>`, `checklist`, `drop`. Its database is
+  `mailengine_chatbox_rehearsal`, from `template0`. `check` refuses a printer key
+  that is not a test key. Only `check` has been run.
+- `jobs/rehearsal_check.py`: the address check for the rehearsal, every address
+  passing with its own delivery point. It refuses any database whose name does not
+  end in `_rehearsal`.
+- Suite: 1431 passed. `make e2e-mail` (the parked mail journey, against the printer's
+  test environment) was run and is green: 1 passed.
+
+`campaign-rehearsal.sh check` on 2026-12-11: everything is set except `SMTP_HOST`,
+`SMTP_USER`, `SMTP_PASS`, and `LANDING_DOMAIN`, which is still `pages.example`.
+
+**9.0 is decided (operator, 2026-12-11; `decisions.md`):** direct mail is un-parked
+and `make e2e-mail` is back in the gate; the real campaign runs from its own checkout;
+it is use case 3 (page and phone). Who runs the nightly there is not decided: by hand
+until it is.
+
+**The campaign checkout exists:** `marketing/mail-engine-campaign/`, a clone of
+`dm-chatbox` at `e24344c`, origin set to GitHub. Its `.env` is a copy of this one
+with the database `mailengine_campaign`, ports 8011 and 8012, and campaigns folder
+`marketing/campaigns/`. **Its printer keys are still the test keys.** The database was
+created from `template0`, migrated through `0019`, and holds one contact: the
+operator's seed address. No user is allowed yet, no refusal is carried in. The test
+guard refuses to run there.
+
+**Stage 9 cannot go further without the operator:**
+- **A real domain and host** for the landing pages and for the private application,
+  with a wildcard address record and certificate; then `LANDING_DOMAIN` and
+  `PRIVATE_HOST`. **`SMTP_*`**, for sign-in links and leads.
+- **9.1, the rehearsal:** `scripts/campaign-rehearsal.sh`, run by the operator, once
+  the two items above are set here.
+- **9.2, the gate, on the day:** `make test`, `make e2e`, `make e2e-mail`,
+  `make guide-check` here; `git pull` and `make migrate` in the campaign checkout;
+  refusals carried in there (4.11:
+  `python -m jobs.campaign_cli refusals carry --from mailengine_prod`).
+- **9.3:** the privacy wording for a page that collects a name and number; the live
+  printer key in the campaign checkout's `.env`; `users_cli add`; then the address
+  check and the mailing, each the operator's own paid act.
+
+**Next:** the domain, the host and `SMTP_*`. **Owed by the operator:**
 - **`mailengine_dev` after its rebuild** (see the incident above): reload DNC and
   partners there if contact-engine work needs them. `tests/guard.py` still allows a
   test run against `mailengine_dev`.

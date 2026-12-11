@@ -1461,3 +1461,27 @@ is in `implementation-plan.md` §1 and §3.
   ("`seams` is imported only by `jobs` and `service/execution`") was already untrue:
   `service/waves.py` imports the printer's Protocol. `guide/` is the new layer that
   holds the model loop and its tools.
+
+## Direct mail is un-parked; where the first real campaign runs (decided 2026-12-11, branch `dm-chatbox`)
+
+The operator's answers to implementation-plan.md 9.0, given on 2026-12-11.
+
+- **Direct mail is un-parked.** This ends the 2026-08-07 parking for the Direct
+  Marketing chatbox's campaign. `make e2e-mail` is back in the release gate: no
+  mailing ships unless it is green the same day, with `make test`, `make e2e` and
+  `make guide-check`. It was green on 2026-12-11.
+- **The real campaign runs from a checkout of its own:**
+  `marketing/mail-engine-campaign/`, with its own `.env`, its own database
+  `mailengine_campaign` (from `template0`, this branch's migrations) and its own
+  campaigns folder. The live printer key goes only into that checkout's `.env`, set by
+  the operator. This checkout keeps test keys, so its suite still runs. The test guard
+  refuses to run in the campaign checkout, because `mailengine_campaign` is not one of
+  its disposable databases.
+- **The real campaign is use case 3:** readers respond on a landing page or by phone
+  with the offer code. So the domain, the host, the certificate and the page's privacy
+  wording are all needed before it mails.
+- **Who sends:** the operator presses the drop button on each mailing's date
+  (correction C1). Unchanged.
+- **The nightly in that checkout: not decided.** Until it is, the operator runs it by
+  hand there when deliveries and returns are to be read. The 2026-08-07 rule that only
+  the production checkout has cron jobs stands.

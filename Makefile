@@ -45,7 +45,7 @@ e2e: ## The partner journey and the three first-campaign journeys (truncates mai
 		       READONLY_DATABASE_URL="$${READONLY_DATABASE_URL%/*}/mailengine_test" && \
 		uv run pytest -m e2e tests/e2e/test_partner_journey.py tests/e2e/test_campaign_journey.py -v
 
-e2e-mail: ## PARKED to v1.1 — mail funnel vs the REAL Lob test env; rejoins `e2e` at un-park
+e2e-mail: ## Mail funnel vs the REAL Lob test env (un-parked 2026-12-11; part of the gate before any mailing)
 	@set -a && . ./.env && set +a && \
 		uv run python scripts/ensure-test-db.py && \
 		export OWNER_DATABASE_URL="$${OWNER_DATABASE_URL%/*}/mailengine_test" \
