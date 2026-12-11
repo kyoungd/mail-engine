@@ -141,7 +141,7 @@ def test_draft_preview_approve(clean_db, owner_conn, readonly_url):
     assert preview.by_stage.get("prospect") == 3
     assert preview.by_segment.get("plumber-CA") == 3
     assert len(preview.sample) == 3
-    assert preview.estimated_cost_cents == 3 * 73
+    assert preview.estimated_cost_cents == 3 * 87
 
     approve_wave(wave_id, "young")
     with psycopg.connect(readonly_url) as conn:

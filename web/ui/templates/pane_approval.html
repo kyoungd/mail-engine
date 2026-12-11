@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="/static/pico.classless.min.css">
+  <style>body { padding: 1rem; } li { margin: 0; }</style>
+</head>
+<body>
+<h3>Mailing {{ mailing.number }}</h3>
+{% if mailing.status != "draft" %}
+  <p>This mailing is <strong>{{ mailing.status }}</strong>{% if mailing.approved_at %}:
+  approved on {{ mailing.approved_at.date() }} by {{ mailing.approved_by }}{% endif %}.</p>
+  {% if mailing.status == "approved" %}
+  <p>Nothing has been sent yet. It is sent on {{ mailing.scheduled_for }}, when the
+  mailing is run on that day.</p>
+  {% endif %}
+{% else %}
+  {% if stale %}
+  <p><strong>The list or the card changed after this was shown, so nothing was approved.</strong>
+  This is how it stands now. Look again, then approve.</p>
+  {% endif %}
+  <p><strong>{{ preview.count }}</strong> cards on <strong>{{ mailing.scheduled_for }}</strong>{% if preview.seed_count %}
+  ({{ preview.count - preview.seed_count }} businesses and {{ preview.seed_count }} to your own address){% endif %}.</p>
+  <p>Estimated cost <strong>${{ "%.2f"|format(preview.estimated_cost_cents / 100) }}</strong>.</p>
+  {% if mailing.read_on %}<p>Its result is read on {{ mailing.read_on }}.</p>{% endif %}
+  {% for proof in proofs %}
+  <p><a href="{{ proof.pdf_url }}" target="_blank" rel="noopener">Open the printer's proof of the card</a></p>
+  {% endfor %}
+  <details>
+    <summary>Some of the businesses</summary>
+    <ul>
+      {% for contact in preview.sample %}<li>{{ contact.business_name or "(no name)" }}</li>{% endfor %}
+    </ul>
+  </details>
+  <form method="post" action="/campaigns/{{ campaign_id }}/approve/{{ mailing.id }}">
+    <input type="hidden" name="state_hash" value="{{ preview.state_hash }}">
+    <button type="submit">Approve mailing {{ mailing.number }}: {{ preview.count }} cards</button>
+  </form>
+  <p><small>Approving does not send. Nothing is printed or charged until the mailing
+  is run on its date.</small></p>
+{% endif %}
+</body>
+</html>

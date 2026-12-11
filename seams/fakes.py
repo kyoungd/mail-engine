@@ -15,6 +15,7 @@ from uuid import UUID
 from domain.enums import EventSource
 from domain.errors import ValidationError
 from domain.types import Event, TextDelta, ToolCall, ToolSpec, Turn, TurnEnd
+from config.params import piece_cost_cents
 from seams.address_verifier import AddressVerificationError, VerificationResult
 from seams.card_renderer import RenderResult
 from seams.directory import Centre, FetchResult, ListCriteria, PlaceRow, write_places
@@ -33,9 +34,9 @@ class FakePrintApi:
     print). `fail_after` raises once this many distinct pieces have printed — a clean
     way to simulate a crash mid-drop and prove resumability."""
 
-    def __init__(self, fail_after: int | None = None, cost_cents: int = 73) -> None:
+    def __init__(self, fail_after: int | None = None, cost_cents: int | None = None) -> None:
         self.fail_after = fail_after
-        self.cost_cents = cost_cents
+        self.cost_cents = piece_cost_cents() if cost_cents is None else cost_cents
         self.printed: dict[str, SubmissionResult] = {}
         self.creatives: dict[str, dict[str, Any]] = {}
         self.submit_calls = 0

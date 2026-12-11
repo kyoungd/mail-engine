@@ -108,6 +108,7 @@ def _values(list_id) -> dict[str, object]:
         "area_code": ["818"],
         "not_responded_to_wave": str(uuid4()),
         "list": str(list_id),
+        "fresh_in_campaign": str(uuid4()),
         "limit": 1000,
     }
 
@@ -134,7 +135,7 @@ def test_no_audience_for_any_key_or_pair_of_keys_holds_a_refusal(world, owner_co
     rules = [{}] + [{key: values[key]} for key in values] + [
         {a: values[a], b: values[b]} for a, b in combinations(values, 2)
     ]
-    assert len(rules) == 1 + 10 + 45
+    assert len(rules) == 1 + 11 + 55
     reached = set()
     with owner_conn.cursor() as cur:
         cur.execute(FORBIDDEN_SQL)

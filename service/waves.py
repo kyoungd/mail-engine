@@ -17,6 +17,7 @@ from psycopg import errors as pg_errors
 from psycopg import sql
 from psycopg.types.json import Json
 
+from config.params import piece_cost_cents
 from db.readonly import readonly_connection
 from db.session import transaction
 from domain.enums import ContactStage
@@ -35,6 +36,7 @@ _AUDIENCE_KEYS = {
     "area_code",
     "not_responded_to_wave",
     "list",
+    "fresh_in_campaign",
     "limit",
 }
 # A contact who received a piece but has not responded sits in one of these stages.
@@ -44,8 +46,10 @@ _INTAKE_TABLES = ("intake_cslb_ca", "intake_fbn_ca", "intake_overture")
 # The one verdict that excludes (§5's verified vendor facts): the deliverable_*_unit
 # variants are deliverable-family and stay mailable.
 _UNDELIVERABLE = "undeliverable"
-# Placeholder per-piece cost until the print seam supplies a real estimate (Phase 3).
-_ESTIMATED_PIECE_COST_CENTS = 73
+# What counts as "answered or cannot be reached" for the later mailings of a cycle
+# (implementation-plan.md 6.2): the card came back, the form was sent, or the reader
+# tapped to call. A bare visit is not here: a visit alone must not stop the second card.
+_ANSWERED_TYPES = ["piece.returned", "page.form_submitted", "page.cta_click"]
 
 
 def validate_audience_rule(rule: dict[str, Any]) -> None:
@@ -128,6 +132,20 @@ def _audience_where(rule: dict[str, Any]) -> tuple[sql.Composed, list[Any]]:
             )
         )
         params.append(str(rule["list"]))
+    if "fresh_in_campaign" in rule:
+        # Left out of a cycle's later mailings: anyone who, on a card of this campaign,
+        # had it returned, sent the form, or tapped to call. This is NOT
+        # not_responded_to_wave, which reads the contact's overall stage: a visit alone
+        # changes that stage, and a visit alone must not stop the second card.
+        clauses.append(
+            sql.SQL(
+                "not exists (select 1 from events e join pieces p on p.id = e.piece_id "
+                "join waves w on w.id = p.wave_id where e.contact_id = c.id "
+                "and w.campaign_id = %s::uuid and e.type = any(%s))"
+            )
+        )
+        params.append(str(rule["fresh_in_campaign"]))
+        params.append(list(_ANSWERED_TYPES))
     if "not_responded_to_wave" in rule:
         clauses.append(
             sql.SQL(
@@ -464,7 +482,7 @@ def preview_audience(wave_id: UUID) -> AudiencePreview:
         seed_count=seed_count,
         by_segment=by_segment,
         by_stage=by_stage,
-        estimated_cost_cents=len(rows) * _ESTIMATED_PIECE_COST_CENTS,
+        estimated_cost_cents=len(rows) * piece_cost_cents(),
         sample=sample,
         state_hash=_state_hash([str(r[0]) for r in rows], variant_split, checksums),
         excluded_undeliverable=resolved.excluded_undeliverable,

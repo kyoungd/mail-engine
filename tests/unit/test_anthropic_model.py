@@ -244,3 +244,10 @@ def test_a_tool_input_that_does_not_match_its_schema_is_a_typed_error(tool_use):
     client = _Client([], _message([tool_use], stop_reason="tool_use"))
     with pytest.raises(BadToolInput):
         _run(client)
+
+
+def test_a_tool_whose_spec_does_not_ask_for_strict_is_not_sent_strict():
+    relaxed = ToolSpec(SPEC.name, SPEC.description, SPEC.input_schema, strict=False)
+    client = _Client(["hi"], _message([TEXT]))
+    _run(client, tools=[relaxed])
+    assert "strict" not in client.requests[0]["tools"][0]

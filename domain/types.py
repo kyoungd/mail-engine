@@ -62,6 +62,19 @@ class Business:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Mailing:
+    """One mailing of a campaign's cycle."""
+
+    id: UUID
+    number: int
+    scheduled_for: date | None
+    read_on: date | None
+    status: str
+    approved_at: datetime | None
+    approved_by: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
 class Campaign:
     id: UUID
     business_id: UUID
@@ -92,6 +105,9 @@ class ToolSpec:
     name: str
     description: str
     input_schema: dict[str, Any]
+    # Whether the provider is asked to hold the model to the schema. The adapter
+    # checks every input against the schema itself either way.
+    strict: bool = True
 
 
 @dataclass(frozen=True)

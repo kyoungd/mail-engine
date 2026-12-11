@@ -38,7 +38,7 @@ from web.background import start_job
 from seams.anthropic_model import AnthropicModel
 from seams.card_renderer import CardRenderer, ChromeRenderer, find_chrome
 from seams.model import ModelClient
-from service.campaigns import conversation, latest_pane, start_campaign
+from service.campaigns import approve_mailing, conversation, latest_pane, start_campaign
 from service.cards import read_card, read_card_side
 from service.landing import LandingView, set_lead_email
 from web.public import render_landing
@@ -67,6 +67,7 @@ from service.queries import (
     list_waves,
     search_contacts,
     get_business,
+    campaign_mailings,
     get_campaign,
     list_all_campaigns,
 )
@@ -491,6 +492,57 @@ def ui_set_lead_email(business_id: UUID, email: str = Form(...), campaign: UUID 
     )
 
 
+def _campaign_mailing(campaign_id: UUID, wave_id: UUID):
+    for mailing in campaign_mailings(campaign_id):
+        if mailing.id == wave_id:
+            return mailing
+    raise ValidationError("no_mailing", f"the campaign has no mailing {wave_id}")
+
+
+@app.get("/campaigns/{campaign_id}/pane/approval/{wave_id}")
+def ui_pane_approval(
+    request: Request,
+    campaign_id: UUID,
+    wave_id: UUID,
+    stale: bool = False,
+    api: PrintApi = Depends(_proof_client),
+):
+    """What the owner approves: the count and a sample, the printer's proof, the cost,
+    the date, and the fingerprint of all of it in a hidden field."""
+    mailing = _campaign_mailing(campaign_id, wave_id)
+    waiting = mailing.status == "draft"
+    return templates.TemplateResponse(
+        request,
+        "pane_approval.html",
+        {
+            "campaign_id": campaign_id,
+            "mailing": mailing,
+            "preview": preview_audience(wave_id) if waiting else None,
+            "proofs": wave_proofs(wave_id, api) if waiting else [],
+            "stale": stale,
+        },
+    )
+
+
+@app.post("/campaigns/{campaign_id}/approve/{wave_id}")
+def ui_approve_mailing(
+    campaign_id: UUID,
+    wave_id: UUID,
+    state_hash: str = Form(...),
+    approved_by: str = "young",
+):
+    """The owner's button: approve the mailing exactly as shown. It does not send; the
+    mailing goes when the drop button is pressed on its date."""
+    pane = f"/campaigns/{campaign_id}/pane/approval/{wave_id}"
+    try:
+        approve_mailing(campaign_id, wave_id, approved_by, state_hash)
+    except ValidationError as refusal:
+        if refusal.code != "stale_preview":
+            raise
+        return RedirectResponse(f"{pane}?stale=true", status_code=303)
+    return RedirectResponse(pane, status_code=303)
+
+
 def _check_pane(campaign_id: UUID, list_id: UUID) -> RedirectResponse:
     return RedirectResponse(f"/campaigns/{campaign_id}/pane/check/{list_id}", status_code=303)
 
@@ -778,7 +830,6 @@ def ui_run_drops(request: Request, password: str = Form(...), as_of: date = Form
             "address_state": os.environ["LOB_FROM_STATE"],
             "address_zip": os.environ["LOB_FROM_ZIP"],
         },
-        cost_cents=int(os.environ.get("LOB_COST_CENTS", "87")),
     )
     return templates.TemplateResponse(
         request,

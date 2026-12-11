@@ -224,7 +224,87 @@ press, with no second question. The test stop in `mailengine_chatbox_dev` marked
 real directory business do not mail, with its tombstone. Markdown still shows as raw
 characters in the chat.
 
-**Next:** stage 6, the cycle and the approval. **Owed by the operator:**
+### Stage 6: the cycle and the approval (2026-12-11, not committed)
+
+- **Migration 0018** (`waves.read_on date`), applied to `mailengine_test` and
+  `mailengine_chatbox_dev`.
+- **The cycle** (`service/campaigns.py`): `plan_cycle(campaign_id, list_id, card_name,
+  first_date, size)` drafts three mailings of one loaded card to one list, four weeks
+  apart, numbered 1 to 3, each with the day it is read (the day before the next
+  mailing; eight weeks after the third). A list with more ready businesses than `size`
+  is trimmed once, in a fixed hash order, and the count is recorded on the list.
+  Planning twice is `cycle_exists`. `reschedule_mailing(wave_id, new_date)` moves a
+  draft, its reading date, and every later draft by the same days.
+- **Who is left out of mailings 2 and 3:** the audience key `fresh_in_campaign`
+  (`service/waves.py`) leaves out a contact who, on a card of this campaign, had the
+  card returned, sent the form, or tapped to call. A visit alone removes nobody. An
+  answer to another campaign's card removes nobody.
+- **Frozen by an approval:** once any mailing of a business is approved,
+  `claim_page_name` and a change of the business's phone are `frozen_by_mailing`.
+- **The approval:** `approve_mailing(campaign_id, wave_id, approved_by, state_hash)`
+  checks the mailing is the campaign's and the campaign is ready before approving, then
+  approves what was shown and activates a draft campaign. Pane
+  `GET /campaigns/{id}/pane/approval/{wave_id}` (count, sample, printer's proof, cost,
+  date, the fingerprint in a hidden field) and button
+  `POST /campaigns/{id}/approve/{wave_id}`. A changed card or list sends the owner back
+  to the pane as it now stands, with nothing approved. Approving sends nothing.
+- **Guide tools:** `plan_cycle` and `reschedule_mailing` (make), `preview_mailing`
+  (look), `request_mailing_approval` (ask: it only sets the pane). The guide names a
+  mailing by its number, 1 to 3, never by an id. The prompt has steps 8 and 9.
+- **One price:** `config.params.piece_cost_cents()` reads `LOB_COST_CENTS`, and the
+  preview's estimate, the fit check, the fake printer and the Lob client all use it.
+  **Unset is now an error**, not 73 or 87. Both checkouts' `.env` files have it. Every
+  test runs at 87 cents (an autouse fixture).
+- **The owner's own card:** a test shows the seed contact rides all three mailings,
+  outside the list's count and the size.
+- Suite: 1301 passed; ruff and pyright clean. `make guide-check`: 3 passed.
+
+**Found by running the real-model check:** with 23 tools the provider again refused the
+request ("compiled grammar is too large"). A tool is now sent as strict only if it
+changes something (make and ask); a tool that only reads is not. The adapter checks
+every tool's input against its schema itself either way, as before. The real-model test
+over the whole registry passes. This is a workaround with a ceiling: more make tools
+will meet it again.
+
+**Calls beyond the plan in stage 6:** the guide tool `plan_cycle` was added (the plan
+lists it under the registry but 6.4 does not name it). The final reading date is eight
+weeks after the third mailing (`CYCLE_FINAL_READ_WEEKS`). `plan_cycle` refuses a list
+of another campaign (`no_list`), a card that is not loaded (`card_not_loaded`), a
+first date that is not in the future, and a size below one. An approved mailing does
+not move when an earlier draft is rescheduled.
+
+**Frozen tests changed in stage 6:**
+- `test_wave_lifecycle.py`: the estimate is `3 * 87` where it was `3 * 73`. The price
+  now comes from the setting, and tests set 87.
+- `test_audience_never_mails_a_refusal.py`: `fresh_in_campaign` joins the keys, so the
+  invariant covers 1 + 11 + 55 rules where it covered 1 + 10 + 45.
+- `test_guide_tools.py`: four tools join the valid calls; seven hostile calls and two
+  forbidden names (`approve_mailing`, `activate_campaign`) were added; the test that
+  said the only ask tool is the address check now names two, and a new test shows that
+  asking for a mailing's approval approves nothing.
+
+**Run for real, locally (`mailengine_chatbox_dev`, campaign "Drain inspection
+134314"):** the real guide fetched a list from the open directory (18 found, 17
+ready), planned the cycle with `plan_cycle` (28 Dec 2026, 25 Jan 2027, 22 Feb 2027;
+read on 24 Jan, 21 Feb, 19 Apr), stated 17 cards and $16.83 (99 cents a card, the
+`.env` price), and called `request_mailing_approval`. The pane showed the count, the
+cost, the date and a link to the real printer's proof (Lob test key). The button was
+pressed in the browser: mailing 1 is approved, 2 and 3 are drafts, the campaign is
+active, and no piece exists. Before that the guide refused, unprompted, to build the
+list without saying that plumbers in the area are the owner's competitors.
+
+**Seen in that run:**
+- The first list fetch failed: the directory's host name did not resolve for a few
+  minutes (a network fault on this machine; it resolved again later). The guide's
+  turns took up to nine minutes in that period. The guide reported the failure plainly
+  and the second fetch worked.
+- That campaign's card was loaded before stage 5, so it has no landing page and no
+  lead email, and its mailing could still be approved. A card loaded since stage 5
+  cannot be in that state; nothing checks a page at approval.
+- Approving is by "young": the route's default name. There is no sign-in.
+- A table in the guide's reply shows as raw characters (the known markdown gap).
+
+**Next:** stage 7. **Owed by the operator:**
 - **Refusals from production** (4.11): run
   `python -m jobs.campaign_cli refusals carry --from mailengine_prod --dry-run` against
   the chatbox database, then without `--dry-run`, before a real list is mailed.

@@ -38,7 +38,17 @@
     pane.appendChild(iframe);
   }
 
+  function showApproval(what) {
+    if (!/^[0-9a-f-]{36}$/.test(what.wave_id || "")) return;
+    pane.textContent = "";
+    var iframe = document.createElement("iframe");
+    iframe.className = "check-frame";
+    iframe.src = "/campaigns/" + campaign + "/pane/approval/" + what.wave_id;
+    pane.appendChild(iframe);
+  }
+
   function showPane(what) {
+    if (what && what.show === "approval") return showApproval(what);
     if (what && what.show === "check") return showCheck(what);
     if (what && what.show === "page") return showPage(what);
     if (!what || what.show !== "card" || !/^[a-z0-9-]+$/.test(what.card_name || "")) return;

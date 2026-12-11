@@ -20,6 +20,7 @@ import hashlib
 import hmac
 import json
 import urllib.request
+from config.params import piece_cost_cents
 from datetime import UTC, datetime
 from typing import Any, Callable
 
@@ -93,14 +94,14 @@ class LobPrintApi:
         api_key: str,
         from_address: dict[str, str],
         webhook_secret: str = "",
-        cost_cents: int = 87,
+        cost_cents: int | None = None,
         base_url: str = "https://api.lob.com/v1",
         transport: Callable[[str, bytes, dict[str, str]], dict] | None = None,
     ) -> None:
         self.api_key = api_key
         self.from_address = from_address
         self.webhook_secret = webhook_secret
-        self.cost_cents = cost_cents
+        self.cost_cents = piece_cost_cents() if cost_cents is None else cost_cents
         self.base_url = base_url
         self.transport = transport or _default_transport
 

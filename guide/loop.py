@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from config.params import piece_cost_cents
 from domain.types import TextDelta, ToolCall, ToolResult, Turn, TurnEnd, Usage
 from guide.tools import Context, Tool, registry, run_tool
 from seams.card_renderer import CardRenderer
@@ -70,8 +71,6 @@ def _idle_hours() -> float:
     return float(os.environ.get("SITTING_IDLE_HOURS", "6"))
 
 
-def _piece_cents() -> int:
-    return int(os.environ.get("LOB_COST_CENTS", "87"))
 
 
 def _data(campaign_id: UUID) -> str:
@@ -193,7 +192,7 @@ def say(
         context = Context(
             campaign_id=campaign_id,
             business_id=campaign.business_id,
-            piece_cents=_piece_cents(),
+            piece_cents=piece_cost_cents(),
             model=model,
             renderer=renderer,
             directory=directory,

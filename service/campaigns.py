@@ -15,7 +15,8 @@ import re
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+import hashlib
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -25,10 +26,12 @@ from psycopg import errors as pg_errors
 from psycopg import sql
 from psycopg.types.json import Json
 
+from config.params import CYCLE_FINAL_READ_WEEKS, CYCLE_GAP_WEEKS, CYCLE_MAILINGS
 from db.session import transaction
 from domain.errors import ValidationError
 from domain.phone import to_e164
 from domain.types import Message, ToolResult, Turn
+from service.waves import approve_wave, resolve_audience
 
 STATE_FILE = "current-state.md"
 BUSINESS_FILE = "business.md"
@@ -153,6 +156,22 @@ def create_business(
             return row[0]
 
 
+def _refuse_if_mailed(cur, business_id: UUID, what: str) -> None:
+    """Once any mailing of a business is approved, its page name and its phone are on
+    cards that will print, and neither is covered by the approval's fingerprint."""
+    cur.execute(
+        "select 1 from waves w join campaigns c on c.id = w.campaign_id "
+        "where c.business_id = %s and w.approved_at is not null limit 1",
+        (business_id,),
+    )
+    if cur.fetchone() is not None:
+        raise ValidationError(
+            "frozen_by_mailing",
+            f"a mailing of this business has been approved, and its cards carry {what}; "
+            f"it can no longer change",
+        )
+
+
 def update_business(business_id: UUID, **fields: Any) -> None:
     unknown = sorted(set(fields) - set(_BUSINESS_COLUMNS))
     if unknown:
@@ -168,6 +187,11 @@ def update_business(business_id: UUID, **fields: Any) -> None:
     )
     with transaction() as conn:
         with conn.cursor() as cur:
+            if "phone" in fields:
+                cur.execute("select phone_e164 from businesses where id = %s", (business_id,))
+                held = cur.fetchone()
+                if held is not None and held[0] != fields["phone"]:
+                    _refuse_if_mailed(cur, business_id, "the phone number")
             cur.execute(
                 sql.SQL("update businesses set {} where id = %s").format(assignments),
                 [*fields.values(), business_id],
@@ -185,6 +209,7 @@ def claim_page_name(business_id: UUID, page_name: str) -> None:
         )
     with transaction() as conn:
         with conn.cursor() as cur:
+            _refuse_if_mailed(cur, business_id, "the page name")
             try:
                 cur.execute(
                     "update businesses set page_name = %s where id = %s",
@@ -245,34 +270,175 @@ def set_customer_worth(campaign_id: UUID, cents: int) -> None:
     _set(campaign_id, "customer_worth_cents", cents)
 
 
+def _require_ready(cur, campaign_id: UUID) -> None:
+    cur.execute(
+        "select status, question, response_mode, customer_worth_cents "
+        "from campaigns where id = %s for update",
+        (campaign_id,),
+    )
+    row = cur.fetchone()
+    if row is None:
+        raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+    status, question, response_mode, customer_worth_cents = row
+    if status == "ended":
+        raise ValidationError("campaign_ended", f"campaign {campaign_id} has ended")
+    missing = [
+        label
+        for label, value in (
+            ("question", question),
+            ("response mode", response_mode),
+            ("customer worth", customer_worth_cents),
+        )
+        if value is None
+    ]
+    if missing:
+        raise ValidationError("not_ready", f"the campaign is missing: {', '.join(missing)}")
+
+
 def activate_campaign(campaign_id: UUID) -> None:
     with transaction() as conn:
         with conn.cursor() as cur:
+            _require_ready(cur, campaign_id)
+            cur.execute("update campaigns set status = 'active' where id = %s", (campaign_id,))
+
+
+def plan_cycle(
+    campaign_id: UUID, list_id: UUID, card_name: str, first_date: date, size: int
+) -> list[UUID]:
+    """Draft the cycle: CYCLE_MAILINGS mailings of one card to one list,
+    CYCLE_GAP_WEEKS apart, each with the day it is read (C11). A list with more ready
+    businesses than `size` is trimmed here, once, in a fixed order, so all the mailings
+    go to the same businesses (C21). Each mailing still needs its own approval."""
+    if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+        raise ValidationError("bad_size", f"size must be a positive whole number, got {size!r}")
+    if first_date <= datetime.now(UTC).date():
+        raise ValidationError("not_future", "the first mailing's date must be in the future")
+    with transaction() as conn:
+        with conn.cursor() as cur:
             cur.execute(
-                "select status, question, response_mode, customer_worth_cents "
-                "from campaigns where id = %s for update",
+                "select folder, question from campaigns where id = %s for update",
                 (campaign_id,),
             )
             row = cur.fetchone()
             if row is None:
                 raise ValidationError("no_campaign", f"no campaign {campaign_id}")
-            status, question, response_mode, customer_worth_cents = row
-            if status == "ended":
-                raise ValidationError("campaign_ended", f"campaign {campaign_id} has ended")
-            missing = [
-                label
-                for label, value in (
-                    ("question", question),
-                    ("response mode", response_mode),
-                    ("customer worth", customer_worth_cents),
-                )
-                if value is None
-            ]
-            if missing:
+            folder, question = row
+            if question is None:
+                raise ValidationError("no_hypothesis", f"campaign {campaign_id} has no question yet")
+            cur.execute(
+                "select 1 from waves where campaign_id = %s and status <> 'cancelled' limit 1",
+                (campaign_id,),
+            )
+            if cur.fetchone() is not None:
+                raise ValidationError("cycle_exists", "this campaign's mailings are already planned")
+            cur.execute(
+                "select 1 from lists where id = %s and campaign_id = %s", (list_id, campaign_id)
+            )
+            if cur.fetchone() is None:
+                raise ValidationError("no_list", f"the campaign has no list {list_id}")
+            slug = folder.replace("/", "-")
+            cur.execute(
+                "select id from variants where name = %s and campaign_id = %s",
+                (f"{slug}-{card_name}", campaign_id),
+            )
+            row = cur.fetchone()
+            if row is None:
                 raise ValidationError(
-                    "not_ready", f"the campaign is missing: {', '.join(missing)}"
+                    "card_not_loaded", f"the campaign has no loaded card named {card_name}"
                 )
-            cur.execute("update campaigns set status = 'active' where id = %s", (campaign_id,))
+            variant_id = row[0]
+
+            cur.execute("select id from contacts where is_seed")
+            seeds = {r[0] for r in cur.fetchall()}
+            ready = [
+                contact_id
+                for contact_id in resolve_audience(cur, {"list": str(list_id)}).ids
+                if contact_id not in seeds
+            ]
+            ready.sort(key=lambda contact_id: hashlib.md5(str(contact_id).encode()).hexdigest())
+            beyond = ready[size:]
+            if beyond:
+                cur.execute(
+                    "delete from list_members where list_id = %s and contact_id = any(%s)",
+                    (list_id, beyond),
+                )
+                cur.execute(
+                    "update lists set counts = jsonb_set(counts, '{trimmed}', "
+                    "to_jsonb((counts->>'trimmed')::int + %s)) where id = %s",
+                    (len(beyond), list_id),
+                )
+
+            gap = timedelta(weeks=CYCLE_GAP_WEEKS)
+            dates = [first_date + gap * n for n in range(CYCLE_MAILINGS)]
+            waves: list[UUID] = []
+            for n, scheduled_for in enumerate(dates, start=1):
+                rule: dict[str, Any] = {"list": str(list_id)}
+                if n > 1:
+                    rule["fresh_in_campaign"] = str(campaign_id)
+                read_on = (
+                    dates[n] - timedelta(days=1)
+                    if n < CYCLE_MAILINGS
+                    else scheduled_for + timedelta(weeks=CYCLE_FINAL_READ_WEEKS)
+                )
+                cur.execute(
+                    "insert into waves (name, drop_number, audience_rule, variant_split, "
+                    "scheduled_for, read_on, campaign_id) values (%s, %s, %s, %s, %s, %s, %s) "
+                    "returning id",
+                    (
+                        f"{slug}-{n}", n, Json(rule), Json({str(variant_id): 1.0}),
+                        scheduled_for, read_on, campaign_id,
+                    ),
+                )
+                made = cur.fetchone()
+                assert made is not None
+                waves.append(made[0])
+            return waves
+
+
+def reschedule_mailing(wave_id: UUID, new_date: date) -> None:
+    """Move a draft mailing to another day. Its reading date, and every later draft of
+    its cycle with its reading date, move by the same number of days, so an owner who
+    is a day late can still approve."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select campaign_id, drop_number, scheduled_for, status from waves "
+                "where id = %s for update",
+                (wave_id,),
+            )
+            row = cur.fetchone()
+            if row is None or row[0] is None:
+                raise ValidationError("no_mailing", f"no campaign mailing {wave_id}")
+            campaign_id, number, scheduled_for, status = row
+            if status != "draft":
+                raise ValidationError("not_draft", f"the mailing is {status}, not draft")
+            if new_date <= datetime.now(UTC).date():
+                raise ValidationError("not_future", "a mailing's date must be in the future")
+            days = (new_date - scheduled_for).days
+            cur.execute(
+                "update waves set scheduled_for = scheduled_for + %s, read_on = read_on + %s "
+                "where campaign_id = %s and status = 'draft' and drop_number >= %s",
+                (days, days, campaign_id, number),
+            )
+
+
+def approve_mailing(
+    campaign_id: UUID, wave_id: UUID, approved_by: str, state_hash: str
+) -> None:
+    """The owner's button. Checks that the mailing is this campaign's and that the
+    campaign is ready BEFORE anything is approved, so a campaign that is not ready
+    leaves the mailing a draft. Then approves exactly what was shown, and a draft
+    campaign becomes active. It does not send: the mailing goes on its date."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select 1 from waves where id = %s and campaign_id = %s", (wave_id, campaign_id)
+            )
+            if cur.fetchone() is None:
+                raise ValidationError("no_mailing", f"the campaign has no mailing {wave_id}")
+            _require_ready(cur, campaign_id)
+    approve_wave(wave_id, approved_by, state_hash)
+    activate_campaign(campaign_id)
 
 
 def end_campaign(campaign_id: UUID, lesson: str) -> None:

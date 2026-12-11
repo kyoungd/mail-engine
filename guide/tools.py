@@ -15,6 +15,7 @@ into reaching another one.
 
 import json
 from collections.abc import Callable
+from datetime import date
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -26,7 +27,7 @@ from domain.types import ToolCall, ToolResult, ToolSpec
 from seams.card_renderer import CardRenderer
 from seams.directory import Centre, Directory, ListCriteria
 from seams.model import ModelClient
-from service import campaign_jobs, campaigns, cards, lists
+from service import campaign_jobs, campaigns, cards, lists, queries, waves
 
 
 class Kind(StrEnum):
@@ -64,7 +65,12 @@ class Tool:
 
     @property
     def spec(self) -> ToolSpec:
-        return ToolSpec(self.name, self.description, self.input_schema)
+        # The provider compiles every strict schema together and refuses a set that is
+        # too large (met at 19 tools, and again at 23). Strict is kept for the tools
+        # that change something; a tool that only reads is checked by the adapter.
+        return ToolSpec(
+            self.name, self.description, self.input_schema, strict=self.kind is not Kind.LOOK
+        )
 
 
 def _schema(**properties: dict[str, Any]) -> dict[str, Any]:
@@ -344,6 +350,82 @@ def _request_address_check(context: Context, given: dict[str, Any]) -> Output:
     )
 
 
+_MAILING = {"type": "integer", "enum": [1, 2, 3], "description": "which mailing of the cycle"}
+_DATE = {"type": "string", "description": "a date as YYYY-MM-DD"}
+
+
+def _date(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise ValidationError("bad_date", f"{text!r} is not a date as YYYY-MM-DD") from None
+
+
+def _mailing(context: Context, number: int):
+    for mailing in queries.campaign_mailings(context.campaign_id):
+        if mailing.number == number:
+            return mailing
+    raise ValidationError(
+        "no_mailing", f"this campaign has no mailing {number}; plan the cycle first"
+    )
+
+
+def _mailing_lines(context: Context) -> list[dict[str, Any]]:
+    return [
+        {
+            "mailing": mailing.number,
+            "date": mailing.scheduled_for.isoformat() if mailing.scheduled_for else None,
+            "read_on": mailing.read_on.isoformat() if mailing.read_on else None,
+            "status": mailing.status,
+        }
+        for mailing in queries.campaign_mailings(context.campaign_id)
+    ]
+
+
+def _plan_cycle(context: Context, given: dict[str, Any]) -> Output:
+    campaigns.plan_cycle(
+        context.campaign_id, _the_list(context), given["card_name"],
+        _date(given["first_date"]), given["size"],
+    )
+    return Output(json.dumps({"planned": _mailing_lines(context)}))
+
+
+def _reschedule_mailing(context: Context, given: dict[str, Any]) -> Output:
+    campaigns.reschedule_mailing(_mailing(context, given["mailing"]).id, _date(given["new_date"]))
+    return Output(json.dumps({"mailings": _mailing_lines(context)}))
+
+
+def _preview_mailing(context: Context, given: dict[str, Any]) -> Output:
+    mailing = _mailing(context, given["mailing"])
+    preview = waves.preview_audience(mailing.id)
+    return Output(
+        json.dumps(
+            {
+                "mailing": mailing.number,
+                "date": mailing.scheduled_for.isoformat() if mailing.scheduled_for else None,
+                "read_on": mailing.read_on.isoformat() if mailing.read_on else None,
+                "status": mailing.status,
+                "cards": preview.count,
+                "of_which_the_owner_s_own_sample_cards": preview.seed_count,
+                "estimated_cost_cents": preview.estimated_cost_cents,
+                "left_out_as_undeliverable": preview.excluded_undeliverable,
+                "left_out_as_sharing_an_address": preview.deduped_delivery_point,
+            }
+        )
+    )
+
+
+def _request_mailing_approval(context: Context, given: dict[str, Any]) -> Output:
+    mailing = _mailing(context, given["mailing"])
+    context.asked.append({"approve": "mailing", "wave_id": str(mailing.id)})
+    return Output(
+        "waiting for the owner: the count, a sample, the printer's proof, the cost, the "
+        "date and the button to approve are on the page now. Nothing is approved, sent or "
+        "spent until the owner presses it.",
+        pane={"show": "approval", "wave_id": str(mailing.id)},
+    )
+
+
 def registry() -> list[Tool]:
     return [
         Tool(
@@ -427,6 +509,48 @@ def registry() -> list[Tool]:
             _schema(),
             Kind.ASK,
             _request_address_check,
+        ),
+        Tool(
+            "plan_cycle",
+            "Plan the campaign's mailings: three mailings of one loaded card to this "
+            "campaign's list, four weeks apart. `size` is how many businesses the owner "
+            "wants to mail each time; a list with more ready businesses is trimmed to "
+            "it once, so all three go to the same businesses. Nothing is approved, sent "
+            "or spent: each mailing still needs the owner's own approval. Only after "
+            "the owner has agreed the first date and the size.",
+            _schema(
+                card_name=_NAME, first_date=_DATE,
+                size={"type": "integer", "description": "businesses per mailing"},
+            ),
+            Kind.MAKE,
+            _plan_cycle,
+        ),
+        Tool(
+            "reschedule_mailing",
+            "Move a mailing that has not been approved to another date. Later "
+            "unapproved mailings of the cycle move by the same number of days.",
+            _schema(mailing=_MAILING, new_date=_DATE),
+            Kind.MAKE,
+            _reschedule_mailing,
+        ),
+        Tool(
+            "preview_mailing",
+            "One mailing as it stands now: its date, the day it will be read, how many "
+            "cards would be sent, and the estimated cost. State these to the owner "
+            "before asking for approval.",
+            _schema(mailing=_MAILING),
+            Kind.LOOK,
+            _preview_mailing,
+        ),
+        Tool(
+            "request_mailing_approval",
+            "Put a mailing in front of the owner to approve: the count, a sample, the "
+            "printer's proof, the cost and the date, with the approve button. It costs "
+            "money and cannot be undone once sent, so only the owner's button approves "
+            "it. Call this after telling the owner the count and the cost.",
+            _schema(mailing=_MAILING),
+            Kind.ASK,
+            _request_mailing_approval,
         ),
         Tool(
             "fit_check",

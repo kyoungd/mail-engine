@@ -74,6 +74,13 @@ def campaigns_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
+@pytest.fixture(autouse=True)
+def card_price(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test's card costs 87 cents, the figure use-cases.md is worked in. No test
+    reads the price from .env (implementation-plan.md 6.5)."""
+    monkeypatch.setenv("LOB_COST_CENTS", "87")
+
+
 @pytest.fixture(scope="session")
 def owner_url() -> str:
     return _require("OWNER_DATABASE_URL")

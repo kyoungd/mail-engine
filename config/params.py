@@ -3,6 +3,7 @@ tests can move a threshold without touching a rule. The runtime-tunable config t
 (parameter history as events) is a later enhancement — these defaults are the source
 today."""
 
+import os
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -85,3 +86,20 @@ DIRECTORY_DOUBTFUL_BELOW = 0.1
 # A public form attracts junk. More sent forms than this from one card's code are
 # dropped (landing-flow.md step 7).
 LEADS_PER_CODE = 5
+
+# A cycle is this many mailings of one card to one list, this many weeks apart, and
+# the last is read this many weeks after it goes (use-cases.md; correction C11).
+CYCLE_MAILINGS = 3
+CYCLE_GAP_WEEKS = 4
+CYCLE_FINAL_READ_WEEKS = 8
+
+
+def piece_cost_cents() -> int:
+    """What one card costs to print and post, in cents: LOB_COST_CENTS, the one source
+    (correction C12). The preview's estimate, the fit check and the printer's clients
+    all read it here. Unset is an error, not a default: a guessed price would be shown
+    to an owner as a fact."""
+    raw = os.environ.get("LOB_COST_CENTS")
+    if not raw:
+        raise RuntimeError("LOB_COST_CENTS is not set")
+    return int(raw)

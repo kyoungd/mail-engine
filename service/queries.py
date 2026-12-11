@@ -21,6 +21,7 @@ from domain.types import (
     ContactCard,
     ContactSummary,
     Event,
+    Mailing,
     Nudge,
     Variant,
     VariantStat,
@@ -323,6 +324,25 @@ def list_businesses() -> list[Business]:
         with conn.cursor() as cur:
             cur.execute(f"select {_BUSINESS_COLS} from businesses order by created_at, id")
             return [_business(r) for r in cur.fetchall()]
+
+
+def campaign_mailings(campaign_id: UUID) -> list[Mailing]:
+    """The campaign's mailings that have not been cancelled, in order."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select id, drop_number, scheduled_for, read_on, status, approved_at, "
+                "approved_by from waves where campaign_id = %s and status <> 'cancelled' "
+                "order by drop_number, created_at",
+                (campaign_id,),
+            )
+            return [
+                Mailing(
+                    id=r[0], number=r[1], scheduled_for=r[2], read_on=r[3], status=r[4],
+                    approved_at=r[5], approved_by=r[6],
+                )
+                for r in cur.fetchall()
+            ]
 
 
 def get_campaign(campaign_id: UUID) -> Campaign:
