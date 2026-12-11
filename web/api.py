@@ -18,14 +18,22 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from domain.errors import ValidationError
-from domain.types import TextDelta
+from domain.types import TextDelta, User
+from seams.mailer import Mailer, SmtpMailer
+from service.auth import end_session, redeem_link, request_link, session_user
 from guide.loop import PaneChange, SayEnd, ToolStarted, close_sitting, say
 from jobs.verify_addresses import verify_addresses
 from seams.address_verifier import AddressVerifier
@@ -145,10 +153,137 @@ async def _lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Mail Engine", lifespan=_lifespan)
+# The session cookie. The __Host- prefix makes the browser itself insist on what is
+# set below: Secure, no Domain (host-only), Path=/.
+SESSION_COOKIE = "__Host-session"
+
+# The routes that answer with no session, by function name: the sign-in pages and the
+# printer's webhook, which carries its own signature. tests/acceptance/test_web_auth.py
+# lists the same routes by path and checks every other one.
+_OPEN_ROUTES = {"sign_in_page", "sign_in_request", "sign_in_confirm", "sign_in_redeem", "lob_webhook"}
+
+
+class _NotSignedIn(Exception):
+    pass
+
+
+def _current_user(request: Request) -> User | None:
+    """The signed-in user. On every route of the application: a request with no live
+    session is refused, except on the open routes, where this is None."""
+    if request.scope["route"].name in _OPEN_ROUTES:
+        return None
+    token = request.cookies.get(SESSION_COOKIE)
+    user = session_user(token) if token else None
+    if user is None:
+        raise _NotSignedIn()
+    return user
+
+
+def _approver(user: User | None = Depends(_current_user)) -> str:
+    """Who is pressing the button: the signed-in address, never a name in the request."""
+    assert user is not None
+    return user.email
+
+
+def _sign_in_mailer() -> Mailer | None:
+    return SmtpMailer.from_env() if os.environ.get("SMTP_HOST") else None
+
+
+app = FastAPI(
+    title="Mail Engine",
+    lifespan=_lifespan,
+    dependencies=[Depends(_current_user)],
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 _UI_DIR = Path(__file__).resolve().parent / "ui"
 templates = Jinja2Templates(directory=str(_UI_DIR / "templates"))
 app.mount("/static", StaticFiles(directory=str(_UI_DIR / "static")), name="static")
+
+
+@app.middleware("http")
+async def _private_host_only(request: Request, call_next):
+    """The private application answers only to PRIVATE_HOST. Any other host, and every
+    host while it is unset, is 404: a landing page's host never reaches a private page."""
+    allowed = os.environ.get("PRIVATE_HOST")
+    if not allowed or request.url.hostname != allowed:
+        return Response(status_code=404)
+    return await call_next(request)
+
+
+@app.exception_handler(_NotSignedIn)
+async def _on_not_signed_in(request: Request, exc: _NotSignedIn) -> Response:
+    if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
+        return RedirectResponse("/sign-in", status_code=303)
+    return JSONResponse(status_code=401, content={"detail": "not signed in"})
+
+
+_LINK_SENT = "If that address is allowed to sign in, a link is on its way to it."
+
+
+@app.get("/sign-in")
+def sign_in_page(request: Request):
+    return templates.TemplateResponse(request, "sign_in.html", {"notice": None})
+
+
+def _send_link(email: str, base: str, mailer: Mailer | None) -> None:
+    token = request_link(email)
+    if token is None or mailer is None:
+        return
+    mailer.send(
+        email.strip().lower(),
+        "Your sign-in link",
+        f"Open this link to sign in. It works once, for a short time.\n\n"
+        f"{base}/sign-in/{token}\n\n"
+        f"If you did not ask for it, ignore this message.\n",
+    )
+
+
+@app.post("/sign-in")
+def sign_in_request(
+    request: Request,
+    background: BackgroundTasks,
+    email: str = Form(...),
+    mailer: Mailer | None = Depends(_sign_in_mailer),
+):
+    """The same page whatever the address. The lookup and the email both happen after
+    the response has gone, so neither the page nor its timing says who is allowed."""
+    base = f"{request.url.scheme}://{request.url.netloc}"
+    background.add_task(_send_link, email, base, mailer)
+    return templates.TemplateResponse(request, "sign_in.html", {"notice": _LINK_SENT})
+
+
+@app.get("/sign-in/{token}")
+def sign_in_confirm(request: Request, token: str):
+    """One button. Fetching this page spends nothing, so a mail scanner or a link
+    preview that follows the link does not use it up."""
+    return templates.TemplateResponse(request, "sign_in_confirm.html", {"token": token})
+
+
+@app.post("/sign-in/{token}")
+def sign_in_redeem(request: Request, token: str):
+    try:
+        session = redeem_link(token)
+    except ValidationError as refusal:
+        return templates.TemplateResponse(
+            request, "sign_in.html", {"notice": str(refusal)}, status_code=400
+        )
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(
+        SESSION_COOKIE, session, httponly=True, secure=True, samesite="lax", path="/"
+    )
+    return response
+
+
+@app.post("/sign-out")
+def sign_out(request: Request):
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        end_session(token)
+    response = RedirectResponse("/sign-in", status_code=303)
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return response
 
 
 @app.exception_handler(ValidationError)
@@ -275,7 +410,7 @@ def api_preview(wave_id: UUID):
 
 
 @app.post("/api/waves/{wave_id}/approve")
-def api_approve(wave_id: UUID, state_hash: str, approved_by: str = "young"):
+def api_approve(wave_id: UUID, state_hash: str, approved_by: str = Depends(_approver)):
     approve_wave(wave_id, approved_by, state_hash)
     return {"status": "approved"}
 
@@ -529,7 +664,7 @@ def ui_approve_mailing(
     campaign_id: UUID,
     wave_id: UUID,
     state_hash: str = Form(...),
-    approved_by: str = "young",
+    approved_by: str = Depends(_approver),
 ):
     """The owner's button: approve the mailing exactly as shown. It does not send; the
     mailing goes when the drop button is pressed on its date."""
@@ -567,7 +702,7 @@ def ui_check(
     campaign_id: UUID,
     list_id: UUID,
     count: int = Form(...),
-    approved_by: str = "young",
+    approved_by: str = Depends(_approver),
     verifier: AddressVerifier = Depends(_address_verifier),
     starter=Depends(_job_starter),
 ):
@@ -684,7 +819,7 @@ def ui_approve_screen(
 
 
 @app.post("/waves/{wave_id}/approve")
-def ui_approve(wave_id: UUID, state_hash: str, approved_by: str = "young"):
+def ui_approve(wave_id: UUID, state_hash: str, approved_by: str = Depends(_approver)):
     approve_wave(wave_id, approved_by, state_hash)
     return RedirectResponse("/approvals", status_code=303)
 

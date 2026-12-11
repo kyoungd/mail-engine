@@ -103,3 +103,9 @@ def piece_cost_cents() -> int:
     if not raw:
         raise RuntimeError("LOB_COST_CENTS is not set")
     return int(raw)
+
+# Signing in (implementation-plan.md 7.2): how long an emailed link works, how long a
+# session lasts, and how soon the same address may ask for another link.
+LOGIN_LINK_MINUTES = 15
+SESSION_DAYS = 30
+LOGIN_THROTTLE_SECONDS = 60

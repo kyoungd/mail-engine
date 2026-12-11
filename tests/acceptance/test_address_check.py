@@ -205,7 +205,7 @@ def test_a_second_check_while_one_runs_is_refused(listed, verifier):
 @pytest.mark.parametrize("key, code", [("test_0123456789abcdef", "test_key"), ("", "no_key")])
 def test_a_test_key_or_no_key_is_refused(listed, monkeypatch, owner_conn, key, code):
     campaign, list_id = listed
-    app.dependency_overrides.clear()
+    app.dependency_overrides.pop(_address_verifier, None)
     monkeypatch.setenv("LOB_AV_API_KEY", key)
     response = _check(campaign, list_id, 5)
     assert response.status_code == 409
@@ -219,7 +219,7 @@ def test_the_job_row_carries_the_approver_and_the_cost(listed, verifier):
     _check(campaign, list_id, 5)
     (job,) = campaign_jobs(campaign)
     assert (job.kind, job.status, job.approved_by, job.cost_cents) == (
-        "address_check", "done", "young", 20,
+        "address_check", "done", "owner@example.test", 20,
     )
     assert job.result == {"checked": 5, "could_not_be_checked": 0}
 

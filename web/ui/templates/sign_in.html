@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sign in</title>
+  <link rel="stylesheet" href="/static/pico.classless.min.css">
+</head>
+<body>
+<main>
+  <h2>Sign in</h2>
+  {% if notice %}<p><strong>{{ notice }}</strong></p>{% endif %}
+  <form method="post" action="/sign-in">
+    <label>Your email address
+      <input type="email" name="email" required autocomplete="email">
+    </label>
+    <button type="submit">Email me a sign-in link</button>
+  </form>
+</main>
+</body>
+</html>

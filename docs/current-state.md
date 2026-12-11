@@ -304,7 +304,58 @@ list without saying that plumbers in the area are the owner's competitors.
 - Approving is by "young": the route's default name. There is no sign-in.
 - A table in the guide's reply shows as raw characters (the known markdown gap).
 
-**Next:** stage 7. **Owed by the operator:**
+### Stage 7: signing in (2026-12-11, not committed)
+
+- **Migration 0019:** `users`, `login_links`, `sessions`. The read-only role is refused
+  on all three. Applied to `mailengine_test` and `mailengine_chatbox_dev`.
+- **`service/auth.py`:** `add_user`, `remove_user`, `list_users`, `request_link`
+  (allowed address, not asked in the last 60 seconds), `issue_link` (the operator's
+  own, no throttle), `redeem_link` (once, in time; every failure is `bad_link` with
+  one message), `session_user`, `end_session`. Tokens come from `secrets`; only their
+  SHA-256 is stored. A link lasts 15 minutes, a session 30 days.
+- **`jobs/users_cli.py`:** `add`, `remove`, `list`, and `link`, which prints a sign-in
+  link where no email is set up.
+- **Every private page needs a session.** One dependency on the whole of
+  `web.api:app`; the open routes are the four sign-in routes and the printer's
+  webhook. A page request with no session goes to `/sign-in`; anything else is 401.
+  The cookie is `__Host-session`: `HttpOnly`, `Secure`, `SameSite=Lax`, host-only.
+  `POST /sign-out` ends the session; the button is in the page header.
+- **`PRIVATE_HOST` is required.** The private application answers only to that host;
+  any other host, and every host while it is unset, is 404, static files included.
+  Local `.env` has `PRIVATE_HOST=127.0.0.1` (so `localhost:8001` is now a 404).
+- **Who approved** is the signed-in address, on the mailing approval, the address
+  check, and the two older wave-approval routes. A name in the request is ignored.
+- The private application's documentation routes are gone.
+- Suite: 1402 passed; `make e2e` green; ruff and pyright clean.
+- **Run for real, locally:** with no session every page went to the sign-in page, the
+  API was refused, another host name was 404. A link from the CLI, opened in Chrome,
+  showed one button; pressing it signed in and the campaign page opened. The cookie
+  was not readable by script. The spent link was refused (400). Signing out ended
+  the session.
+
+**Not done in stage 7:** no sign-in email has been sent: `SMTP_*` is not set, so the
+emailed path is covered by tests with a fake mailer only. The sign-in link in the
+email takes its scheme and host from the request, so behind a proxy the proxy must
+pass the scheme on, or the link says `http`.
+
+**Calls beyond the plan in stage 7:** `issue_link` and the CLI's `link` verb (a way in
+without email). Removing a user deletes their links and sessions. With `PRIVATE_HOST`
+unset the application serves nothing, rather than everything. The printer's webhook
+must now arrive on `PRIVATE_HOST`.
+
+**Frozen tests changed in stage 7 (setup, not assertions, except two values):**
+- `tests/conftest.py`: an autouse fixture signs every web client in through the
+  dependency override and sets `PRIVATE_HOST=testserver`. This is how
+  `test_web_api.py`, the journeys and `test_suppression_split.py` still reach their
+  routes. **The plan said to show this to the operator first; it was done under
+  "complete it" and is reported here.**
+- `test_address_check.py` and `test_web_approval.py`: who approved is
+  `owner@example.test`, was `young`. One address-check test cleared every override
+  and now removes only the verifier's.
+
+**Next:** stage 8. **Owed by the operator:**
+- **Before this branch runs anywhere real:** set `PRIVATE_HOST`, and allow yourself
+  with `python -m jobs.users_cli add <address>`.
 - **Refusals from production** (4.11): run
   `python -m jobs.campaign_cli refusals carry --from mailengine_prod --dry-run` against
   the chatbox database, then without `--dry-run`, before a real list is mailed.

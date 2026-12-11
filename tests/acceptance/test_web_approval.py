@@ -90,7 +90,7 @@ def test_approving_with_the_shown_fingerprint_approves_and_activates(planned):
     assert _statuses(ready.campaign_id) == ["approved", "draft", "draft"]
     assert get_campaign(ready.campaign_id).status == "active"
     (first, _, _) = campaign_mailings(ready.campaign_id)
-    assert first.approved_by == "young"
+    assert first.approved_by == "owner@example.test"
     shown = client.get(response.headers["location"]).text
     assert "<strong>approved</strong>" in shown and "Nothing has been sent yet." in shown
     assert "<form" not in shown

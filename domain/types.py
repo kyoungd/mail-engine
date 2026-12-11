@@ -62,6 +62,14 @@ class Business:
 
 
 @dataclass(frozen=True, kw_only=True)
+class User:
+    """Someone the operator allowed to sign in."""
+
+    id: UUID
+    email: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class Mailing:
     """One mailing of a campaign's cycle."""
 

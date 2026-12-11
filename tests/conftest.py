@@ -81,6 +81,28 @@ def card_price(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOB_COST_CENTS", "87")
 
 
+@pytest.fixture(autouse=True)
+def signed_in(monkeypatch: pytest.MonkeyPatch):
+    """Every web client in the suite is signed in, and the private application answers
+    to the test client's host (implementation-plan.md 7.3). The suites that were
+    written before signing in existed reach their routes through this; what they
+    assert is unchanged. `test_web_auth.py` takes the user away again."""
+    import warnings
+    from uuid import UUID
+
+    from domain.types import User
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        from web.api import _current_user, app
+
+    monkeypatch.setenv("PRIVATE_HOST", "testserver")
+    user = User(id=UUID(int=1), email="owner@example.test")
+    app.dependency_overrides[_current_user] = lambda: user
+    yield user
+    app.dependency_overrides.pop(_current_user, None)
+
+
 @pytest.fixture(scope="session")
 def owner_url() -> str:
     return _require("OWNER_DATABASE_URL")
@@ -135,6 +157,7 @@ def clean_db(owner_url: str, applied_migrations):
                 "intake_cslb_ca, intake_fbn_ca, contact_merge_map, "
                 "assignment_batches, feed_watermarks, "
                 "suppression_tombstones, dnc_subscriptions, dnc_snapshots, "
+                "sessions, login_links, users, "
                 "leads, campaign_jobs, list_members, lists, list_fetches, intake_overture, "
                 "campaign_messages, campaigns, businesses "
                 "restart identity cascade"
