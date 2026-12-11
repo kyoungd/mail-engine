@@ -48,7 +48,14 @@ _SOURCE_EXACT = {
     "cslb": ("intake_cslb_ca", PHONE),
     "cslb-ca": ("intake_cslb_ca", PHONE),
 }
-_SOURCE_PREFIX = (("fbn-ca-", ("intake_fbn_ca", PER_FILING)),)
+_SOURCE_PREFIX = (
+    ("fbn-ca-", ("intake_fbn_ca", PER_FILING)),
+    ("overture-", ("intake_overture", PHONE)),
+)
+# Every intake table a contact's primary row can sit in. The tombstone's list key is
+# read from these: a table left out means a suppressed contact from that source gets a
+# tombstone with no list key, and survives a hard delete by phone alone.
+_TOMBSTONE_TABLES = ("intake_cslb_ca", "intake_fbn_ca", "intake_overture")
 
 _INTAKE_COLS = sql.SQL(", ").join(
     sql.Identifier(c)
@@ -403,9 +410,9 @@ _CLEARABLE_CHANNELS = frozenset({"dnc_registry"})
 
 
 def _primary_list_key(cur, contact_id: UUID) -> str | None:
-    """The primary intake row's list_key, for the tombstone. Either intake table;
+    """The primary intake row's list_key, for the tombstone. Any intake table;
     seeds and hard-deleted contacts have none — the tombstone key is nullable."""
-    for table in ("intake_cslb_ca", "intake_fbn_ca"):
+    for table in _TOMBSTONE_TABLES:
         cur.execute(
             sql.SQL(
                 "select list_key from {t} where contact_id = %s and is_primary"
@@ -490,6 +497,47 @@ def suppress(contact_id: UUID, channel: str, reason: str) -> None:
                     reason="do_not_call" if channel == "voice" else "opt_out",
                     actor="system",
                 )
+
+
+def carry_refusals(rows: list[tuple[str | None, str | None, str, str]]) -> int:
+    """Carry earlier refusals into this database (implementation-plan.md 4.11): one
+    tombstone for each (phone, list key, channel, reason) that has none. The loader
+    consults tombstones, so a refused business loaded later from any source arrives
+    unmailable. A contact already held under a carried phone is marked now, since
+    the loader only reads a tombstone when it creates a contact. Carrying twice adds
+    nothing. Returns the tombstones written."""
+    written = 0
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            for phone, list_key, channel, reason in rows:
+                if not phone and not list_key:
+                    continue
+                if channel not in _TOMBSTONE_CHANNELS or channel == "all":
+                    raise ValidationError("bad_channel", f"not a tombstone channel: {channel!r}")
+                cur.execute(
+                    "insert into suppression_tombstones (phone_e164, list_key, channel, reason) "
+                    "select %s, %s, %s, %s where not exists ("
+                    "select 1 from suppression_tombstones where channel = %s "
+                    "and phone_e164 is not distinct from %s and list_key is not distinct from %s)",
+                    (phone, list_key, channel, reason, channel, phone, list_key),
+                )
+                written += cur.rowcount
+                if phone:
+                    column = _CHANNEL_COLUMNS[channel][0]
+                    cur.execute(
+                        sql.SQL(
+                            "update contacts set {c} = true where phone_e164 = %s "
+                            "and is_seed = false and {c} = false returning id"
+                        ).format(c=sql.Identifier(column)),
+                        (phone,),
+                    )
+                    for (contact_id,) in cur.fetchall():
+                        append_event(
+                            cur, "system", "contact.suppressed", datetime.now(UTC),
+                            {"channel": channel, "reason": reason, "source": "intake"},
+                            contact_id=contact_id,
+                        )
+    return written
 
 
 def clear_suppression(

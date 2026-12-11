@@ -13,9 +13,11 @@ from typing import Any
 from uuid import UUID
 
 from domain.enums import EventSource
+from domain.errors import ValidationError
 from domain.types import Event, TextDelta, ToolCall, ToolSpec, Turn, TurnEnd
 from seams.address_verifier import AddressVerificationError, VerificationResult
 from seams.card_renderer import RenderResult
+from seams.directory import Centre, FetchResult, ListCriteria, PlaceRow, write_places
 from seams.print_api import ProofResult, SubmissionResult
 from seams.snapshot_inbox import InboxObject
 from seams.token_registry import TokenRegistryError
@@ -305,3 +307,59 @@ class FakeTokenRegistry:
         if self.fail:
             raise TokenRegistryError("fake registry unreachable")
         self.revoked.append(token_hash)
+
+
+class FakeDirectory:
+    """A `Directory` over places it is given. It filters by category and, for a
+    count or a sample, leaves chains out when the criteria say so; like the real one,
+    a fetch brings every match and leaves setting aside to the adapter."""
+
+    name = "overture"
+
+    def __init__(
+        self, places: list[PlaceRow], release: str = "2026-01-01.0",
+        max_rows: int = 1500,
+    ) -> None:
+        self.places = places
+        self._release = release
+        self.max_rows = max_rows
+        self.fetches: list[ListCriteria] = []
+
+    def release(self) -> str:
+        return self._release
+
+    def categories(self) -> list[str]:
+        return sorted({place.category for place in self.places if place.category})
+
+    def locate(self, town: str, region: str) -> Centre:
+        if not any((place.city or "").lower() == town.lower() for place in self.places):
+            raise ValidationError("no_place", f"the directory has no places in {town}, {region}")
+        return Centre(lat=34.18, lon=-118.33)
+
+    def _matching(self, criteria: ListCriteria, chains: bool) -> list[PlaceRow]:
+        for category in criteria.categories:
+            if category not in self.categories():
+                raise ValidationError(
+                    "bad_category", f"{category!r} is not one of the directory's categories"
+                )
+        return [
+            place for place in self.places
+            if place.category in criteria.categories and not (chains and place.brand)
+        ]
+
+    def count(self, criteria: ListCriteria) -> int:
+        return len(self._matching(criteria, criteria.exclude_chains))
+
+    def sample(self, criteria: ListCriteria, n: int) -> list[PlaceRow]:
+        return self._matching(criteria, criteria.exclude_chains)[:n]
+
+    def fetch(self, criteria: ListCriteria, dest_dir: str) -> FetchResult:
+        rows = self._matching(criteria, chains=False)
+        if len(rows) > self.max_rows:
+            raise ValidationError("too_many", f"{len(rows)} places match")
+        self.fetches.append(criteria)
+        folder = Path(dest_dir) / self._release
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"fetch-{len(self.fetches)}.jsonl"
+        write_places(path, rows)
+        return FetchResult(release=self._release, rows=len(rows), path=str(path))

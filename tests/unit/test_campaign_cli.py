@@ -147,3 +147,67 @@ def test_card_check_with_no_problems_says_so(monkeypatch, capsys):
     )
     assert campaign_cli.main(["campaign", "card", "check", str(CAMPAIGN_ID), "x"]) == 0
     assert "no problems" in capsys.readouterr().out
+
+
+def test_list_show_prints_the_report_s_parts(monkeypatch, capsys):
+    from domain.types import ListReport
+
+    list_id = UUID("44444444-4444-4444-4444-444444444444")
+    campaign_id = UUID("22222222-2222-2222-2222-222222222222")
+    asked = []
+    monkeypatch.setattr(campaign_cli, "latest_list", lambda given: asked.append(given) or list_id)
+    monkeypatch.setattr(
+        campaign_cli, "list_report",
+        lambda given: asked.append(given) or ListReport(
+            found=16, set_aside={"closed": 1, "doubtful": 2}, excluded_by_owner=3, trimmed=0,
+            do_not_mail=1, undeliverable=4, shared_address=1, ready=4,
+            release="2026-11-18.0", fetched_at=datetime(2026, 12, 10, tzinfo=UTC),
+            check_declined_at=None,
+        ),
+    )
+    assert campaign_cli.main(["campaign", "list", "show", str(campaign_id)]) == 0
+    assert asked == [campaign_id, list_id]
+    out = capsys.readouterr().out
+    for line in ("found:              16", "set aside, closed:     1", "set aside, doubtful:   2",
+                 "left out by owner:    3", "do not mail:          1", "undeliverable:        4",
+                 "sharing an address:   1", "ready:              4", "2026-11-18.0",
+                 "not declined"):
+        assert line in out, line
+
+
+def test_list_show_for_a_campaign_with_no_list_exits_one(monkeypatch, capsys):
+    monkeypatch.setattr(campaign_cli, "latest_list", lambda given: None)
+    assert campaign_cli.main(["campaign", "list", "show", str(UUID(int=1))]) == 1
+    assert "no list" in capsys.readouterr().out
+
+
+def test_refusals_carry_hands_both_kinds_to_the_verb(monkeypatch, capsys):
+    tombstones = [("+18185550001", "cslb-1", "voice", "asked")]
+    marked = [("+18185550002", None, "mail", "do_not_mail")]
+    asked = []
+    monkeypatch.setattr(campaign_cli, "_read_refusals",
+                        lambda database: asked.append(database) or (tombstones, marked))
+    monkeypatch.setattr(campaign_cli, "carry_refusals", lambda rows: asked.append(rows) or 2)
+    assert campaign_cli.main(["refusals", "carry", "--from", "some_database"]) == 0
+    assert asked == ["some_database", [*tombstones, *marked]]
+    out = capsys.readouterr().out
+    assert "1 tombstones, 1 contacts marked do not mail" in out
+    assert "tombstones written here: 2" in out
+
+
+def test_refusals_carry_dry_run_writes_nothing(monkeypatch, capsys):
+    monkeypatch.setattr(campaign_cli, "_read_refusals", lambda database: ([], [("p", None, "mail", "x")]))
+
+    def never(rows):
+        raise AssertionError("a dry run wrote")
+
+    monkeypatch.setattr(campaign_cli, "carry_refusals", never)
+    assert campaign_cli.main(["refusals", "carry", "--from", "some_database", "--dry-run"]) == 0
+    assert "written" not in capsys.readouterr().out
+
+
+def test_refusals_cannot_be_carried_from_the_database_itself(monkeypatch):
+    monkeypatch.setenv("READONLY_DATABASE_URL", "postgresql://u:p@localhost:5433/this_one")
+    for name in ("this_one", "x; drop", "../y"):
+        with pytest.raises(SystemExit):
+            campaign_cli.main(["refusals", "carry", "--from", name])

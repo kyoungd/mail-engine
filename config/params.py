@@ -73,3 +73,11 @@ class Params:
 
 
 DEFAULT_PARAMS = Params()
+
+
+# A directory record whose confidence is below this is set aside as `doubtful`
+# (list-flow.md step 8). Set from the measurement of 2026-12-10 (docs/list-flow.md,
+# open question 1): against the licence list, the directory's confidence does not
+# predict whether its address agrees, except in the lowest band. So only that band is
+# set aside, and the address check, not this number, is what protects a mailing.
+DIRECTORY_DOUBTFUL_BELOW = 0.1

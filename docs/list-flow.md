@@ -259,11 +259,29 @@ The list is the owner's. They can export it, along with everything else of their
 
 ## Open questions
 
-1. **How good is the directory?** Unmeasured. To be found by fetching California and
-   comparing it with the licence list, matched on phone: how many licensed contractors it
-   contains, and how often its addresses agree.
-2. **Which phone identifies a business** when a record lists several?
-3. **What confidence score counts as doubtful?** To be set from what the comparison shows.
+1. **How good is the directory?** Measured 2026-12-10 with
+   `scripts/measure-directory.py`, release 2026-11-18.0, California, matched on phone.
+   - The directory holds 1,759,773 California places with a phone (1,457,086 distinct
+     phones). The licence file holds 81,988 distinct phones.
+   - **It holds 15,727 of them: 19%.** By trade: roofer 30%, hvac 25%, plumber 22%,
+     landscaper 20%, electrician 16%, painter 13%. The directory is a list of
+     businesses with a public presence; most licensed contractors are not in it.
+   - **Where both hold a business, the postcodes agree for 68%.** Nearly a third
+     differ, which is the case for the address check.
+   - The directory's confidence does not separate good records from bad: postcode
+     agreement is 55% to 71% in every band, and licensed and unlicensed phones have the
+     same spread (median 0.92). Only the lowest band (below 0.1) is visibly worse (54%).
+   - 3% of phones belong to a place marked permanently closed; 18% carry no operating
+     status at all, which is not the same as closed.
+   - 0.07% of places list more than one phone; 8% carry a brand (a chain).
+
+   So: the directory is a workable source for "businesses of a kind in an area". It is
+   a poor source for "licensed contractors", which the licence list already is.
+2. **Which phone identifies a business** when a record lists several? Settled: the
+   first. Seven places in ten thousand list more than one.
+3. **What confidence score counts as doubtful?** Settled from the measurement: below
+   0.1 (`DIRECTORY_DOUBTFUL_BELOW`). Confidence is a weak signal; the address check
+   protects a mailing, not this number.
 4. **When is a remembered fetch too old?** On every new release, or after a set time.
 5. **Which trades does the first version cover,** and which directory categories map to
    each?

@@ -104,9 +104,65 @@ seen three times; each time the re-run was clean. Three scratch databases
 (`me_scratch_*`) are left on the server from it. The designer's token use is not yet
 reported. A long landing address can wrap in the middle of the code on the card's back.
 
-**Next:** stage 4, the list. **Owed by the operator** (plan step 0.1): the real
-`LANDING_DOMAIN` (a placeholder is in `.env`), the `duckdb` tool (needed now, for
-4.1), the true card price, hosting and domain, where the real campaign runs.
+**Stage 4, the list (2026-12-10, uncommitted when written):**
+
+- **4.1 measured.** The directory holds 19% of the licence list's phones; where both
+  hold a business the postcodes agree for 68%; confidence does not separate good
+  records from bad. Full figures in `list-flow.md`, open question 1. **This is the
+  plan's decision point** and it was not put to the operator before 4.2 was built: the
+  directory suits "businesses of a kind in an area", not "licensed contractors".
+- `seams/directory.py`, `seams/overture.py` (the `duckdb` tool, installed with
+  `uv tool install duckdb-cli`), `FakeDirectory`. The useful category is the
+  directory's detailed one (`plumbing`), not its coarse one. A town and a region reach
+  the tool as environment values, never as query text.
+- Migration 0016: `list_fetches`, `intake_overture`, `lists`, `list_members`,
+  `campaign_jobs`. Applied to `mailengine_test` and `mailengine_chatbox_dev` only.
+- The source is registered in the four places decided and left out of the two decided
+  (the nightly address sweep, partner dialing); `test_intake_registry_guard.py` holds
+  them together.
+- `intake/overture.py`, `service/lists.py`, `service/campaign_jobs.py`,
+  `web/background.py`, the audience's `list` key, `verify_addresses(contact_ids=…)`,
+  `carry_refusals`, nine guide tools (one ASK: `request_address_check`), the
+  address-check pane and its two buttons, `campaign list show`, `refusals carry`.
+- Suite: 1190 passed; ruff and pyright clean. `make integration`: the real directory
+  test passed (it takes five minutes; two country-wide lookups are slow and are cached
+  on disk after the first time).
+- **Run for real (4.12)** on `mailengine_chatbox_dev`: plumbers within three miles of
+  Burbank. 74 found, 8 set aside (3 duplicates, 3 no address, 1 closed, 1 no phone),
+  66 ready; the parts sum; 66 contacts with 66 distinct phones; a second request
+  reused the fetch; no address was checked.
+- **The guide, for real:** it searched categories, found the town, counted, showed a
+  sample, fetched after the owner agreed, and reported the list. With no price set it
+  refused to offer the check and said why. In the browser the pane showed the count and
+  cost, the check was refused for want of a key, and "Skip the check" was recorded.
+
+**Calls beyond the plan in stage 4:** `Directory` has `name` and `release()`, needed to
+recall a fetch before making one. A fetched file is written in our own shape
+(`PlaceRow`), with the directory's raw answer beside it, so `service` reads a fetch
+without a vendor module. An absent operating status is `unstated`, not an error: 18% of
+records have none. `carry_refusals` also marks a contact already held under a carried
+phone, since the loader reads a tombstone only when it creates a contact.
+`ADDRESS_CHECK_COST_CENTS` has no default: without it the check has no price.
+
+**Frozen tests changed in stage 4** (`tests/acceptance/test_guide_tools.py`, as the
+plan's 4.9 foresaw): the valid-call table grew by nine tools; "no tool spends yet"
+became "the only ASK tool is the address check"; the count of contacts allows the five
+a list fetch loads; the folder beside the campaigns now also holds `directory`.
+
+**Known:** a refusal from a pane button shows as raw JSON in the pane. The first
+`find_place` for a town takes about 40 seconds. Markdown still shows as raw characters
+in the chat. A list is rebuilt, not replaced, on each fetch; the latest is the
+campaign's list.
+
+**Next:** stage 5, the landing page. **Owed by the operator:**
+- **Refusals from production** (4.11). `mailengine_dev` holds none (0 tombstones, 0
+  marked). Production is not reachable from a session; run
+  `python -m jobs.campaign_cli refusals carry --from mailengine_prod --dry-run` against
+  the chatbox database, then without `--dry-run`, before a real list is mailed.
+- **The price of an address check** (`ADDRESS_CHECK_COST_CENTS`) and a live
+  `LOB_AV_API_KEY`: the check has never been run for real.
+- The real `LANDING_DOMAIN`, the true card price, hosting and domain, where the real
+  campaign runs.
 
 ## Found: freshness measured the check, not the list (fixed — `d440dae`, `prod-2026-09-13`)
 

@@ -33,6 +33,7 @@ merely not yet deduplicable.
 
 import argparse
 import sys
+from uuid import UUID
 
 from psycopg import sql
 
@@ -46,16 +47,27 @@ from seams.address_verifier import (
 )
 
 INTAKE_TABLES = ("intake_cslb_ca", "intake_fbn_ca")
+# The sweep above pays for every address in every table it names, so a directory list
+# is NOT in it. A list is checked only when its owner approves the cost, through
+# `contact_ids`, which has its own table list.
+CONTACT_MODE_TABLES = (*INTAKE_TABLES, "intake_overture")
 
 _ADDRESS_COLS = ("addr_line1", "addr_line2", "addr_city", "addr_state", "addr_zip")
 
 
-def _unverified(cur, table: str) -> list[tuple]:
+def _unverified(cur, table: str, contact_ids: list[UUID] | None = None) -> list[tuple]:
+    only = sql.SQL("") if contact_ids is None else sql.SQL(
+        "and is_primary and contact_id = any(%s) "
+    )
     cur.execute(
-        sql.SQL("select id, {cols} from {t} where std_verified_at is null order by id").format(
+        sql.SQL(
+            "select id, {cols} from {t} where std_verified_at is null {only}order by id"
+        ).format(
             cols=sql.SQL(", ").join(sql.Identifier(c) for c in _ADDRESS_COLS),
             t=sql.Identifier(table),
-        )
+            only=only,
+        ),
+        [] if contact_ids is None else [contact_ids],
     )
     return cur.fetchall()
 
@@ -80,7 +92,7 @@ def _stamp(cur, table: str, row_id, result: VerificationResult) -> None:
     )
 
 
-def _inherit(cur, table: str) -> int:
+def _inherit(cur, table: str, contact_ids: list[UUID] | None = None) -> int:
     """Copy usable standardized addresses from primary rows onto their contacts.
 
     The WHERE clause is the design's inherit condition in full: the row is the contact's
@@ -101,15 +113,26 @@ def _inherit(cur, table: str) -> int:
             "and coalesce(i.std_addr_line1, '') <> '' "
             "and coalesce(i.std_addr_city, '') <> '' "
             "and coalesce(i.std_addr_zip, '') <> '' "
-            "and c.addr_validated_at is null"
-        ).format(t=sql.Identifier(table)),
-        (UNDELIVERABLE,),
+            "and c.addr_validated_at is null {only}"
+        ).format(
+            t=sql.Identifier(table),
+            only=sql.SQL("") if contact_ids is None else sql.SQL("and c.id = any(%s)"),
+        ),
+        [UNDELIVERABLE] if contact_ids is None else [UNDELIVERABLE, contact_ids],
     )
     return cur.rowcount
 
 
-def verify_addresses(verifier: AddressVerifier, limit: int | None = None) -> VerifyReport:
+def verify_addresses(
+    verifier: AddressVerifier,
+    limit: int | None = None,
+    contact_ids: list[UUID] | None = None,
+) -> VerifyReport:
     """Stamp every unverified intake row, then inherit onto the contacts that earned it.
+
+    With `contact_ids`, only those contacts' primary rows are checked, in whichever
+    intake table holds them, and only those contacts inherit: an owner pays for their
+    own list and nothing else. Without it, the sweep is exactly as it always was.
 
     Each row is stamped in its own transaction so one vendor error cannot roll back the
     rows already done — a row that errors forever must stay visible as ever-unverified
@@ -117,10 +140,11 @@ def verify_addresses(verifier: AddressVerifier, limit: int | None = None) -> Ver
     stamped = errored = inherited = 0
     remaining = limit
 
-    for table in INTAKE_TABLES:
+    tables = INTAKE_TABLES if contact_ids is None else CONTACT_MODE_TABLES
+    for table in tables:
         with transaction() as conn:
             with conn.cursor() as cur:
-                rows = _unverified(cur, table)
+                rows = _unverified(cur, table, contact_ids)
         if remaining is not None:
             rows = rows[:remaining]
 
@@ -142,8 +166,8 @@ def verify_addresses(verifier: AddressVerifier, limit: int | None = None) -> Ver
 
     with transaction() as conn:
         with conn.cursor() as cur:
-            for table in INTAKE_TABLES:
-                inherited += _inherit(cur, table)
+            for table in tables:
+                inherited += _inherit(cur, table, contact_ids)
 
     return VerifyReport(stamped=stamped, errored=errored, inherited=inherited)
 

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="/static/pico.classless.min.css">
+  <style>body { padding: 1rem; } form { display: inline-block; margin-right: .5rem; }</style>
+</head>
+<body>
+<h3>Check the addresses</h3>
+{% if job and job.status == "running" %}
+  <p>The check is running. Ask the guide how it went in a few minutes.</p>
+{% elif preview.unchecked == 0 %}
+  <p>Every address on this list has been checked.</p>
+{% else %}
+  <p><strong>{{ preview.unchecked }}</strong> addresses have not been checked with the post office.</p>
+  <p>Checking them costs <strong>${{ "%.2f"|format(preview.cost_cents / 100) }}</strong>.</p>
+  {% if preview.declined_at %}<p>You skipped the check on {{ preview.declined_at.date() }}. You can still run it.</p>{% endif %}
+  <form method="post" action="/campaigns/{{ campaign_id }}/check/{{ list_id }}">
+    <input type="hidden" name="count" value="{{ preview.unchecked }}">
+    <button type="submit">Check {{ preview.unchecked }} addresses</button>
+  </form>
+  {% if not preview.declined_at %}
+  <form method="post" action="/campaigns/{{ campaign_id }}/check/{{ list_id }}/decline">
+    <button type="submit" class="secondary">Skip the check</button>
+  </form>
+  {% endif %}
+{% endif %}
+{% if job and job.status == "done" %}
+  <p><small>Last check: {{ job.result.checked }} checked{% if job.result.could_not_be_checked %}, {{ job.result.could_not_be_checked }} could not be checked{% endif %}.</small></p>
+{% elif job and job.status == "failed" %}
+  <p><small>The last check did not finish: {{ job.error }}</small></p>
+{% endif %}
+</body>
+</html>

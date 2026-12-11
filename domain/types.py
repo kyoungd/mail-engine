@@ -389,3 +389,36 @@ class ExecutionReport:
     pieces_submitted: int
     approved_count: int | None
     resolved_count: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class ListReport:
+    """A campaign's list in counts. The parts sum to `found`: set aside before
+    loading (by reason), excluded by the owner, trimmed to size, and of the members:
+    do not mail, undeliverable, sharing an address with another member, ready."""
+
+    found: int
+    set_aside: dict[str, int]
+    excluded_by_owner: int
+    trimmed: int
+    do_not_mail: int
+    undeliverable: int
+    shared_address: int
+    ready: int
+    release: str
+    fetched_at: datetime
+    check_declined_at: datetime | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class CampaignJob:
+    id: UUID
+    campaign_id: UUID
+    kind: str
+    status: str
+    started_at: datetime
+    finished_at: datetime | None
+    result: dict[str, Any] | None
+    error: str | None
+    approved_by: str | None
+    cost_cents: int | None

@@ -7,6 +7,7 @@ guide/."""
 
 import ast
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -15,7 +16,8 @@ from psycopg import sql
 
 from domain.types import ToolCall
 from guide.tools import Context, Kind, Output, Tool, registry, run_tool
-from seams.fakes import FakeModel, FakeReply
+from seams.directory import ListCriteria
+from seams.fakes import FakeDirectory, FakeModel, FakeReply
 from service.campaigns import (
     claim_page_name,
     create_business,
@@ -25,9 +27,12 @@ from service.campaigns import (
     set_response_mode,
     write_state,
 )
+from service.lists import fetch_and_build, latest_list
 from service.queries import get_business, get_campaign
 from service.waves import create_variant, draft_wave
 from tests.factories import new_contact
+from tests.places import place
+from web.background import start_job_inline
 
 GUIDE_DIR = Path(__file__).resolve().parents[2] / "guide"
 FORBIDDEN = {
@@ -51,8 +56,10 @@ SUBMIT = {
 
 
 @pytest.fixture(autouse=True)
-def landing_domain(monkeypatch):
+def landing_domain(monkeypatch, tmp_path):
     monkeypatch.setenv("LANDING_DOMAIN", "pages.example")
+    monkeypatch.setenv("ADDRESS_CHECK_COST_CENTS", "4")
+    monkeypatch.setenv("TEST_DIRECTORY_ROOT", str(tmp_path / "directory"))
 
 
 def _count(conn, table: str, where: str = "true") -> int:
@@ -72,12 +79,32 @@ def _context(campaign_id, designer_replies: int = 0) -> Context:
         FakeReply("", [ToolCall(id=f"d{n}", name="submit_card", input=SUBMIT)])
         for n in range(designer_replies)
     ])
+    directory = FakeDirectory([place(n) for n in range(1, 6)])
+
+    def start_fetch(criteria: ListCriteria, exclude_phones: tuple[str, ...]):
+        return start_job_inline(
+            campaign_id,
+            "list_fetch",
+            lambda: fetch_and_build(
+                campaign_id, directory, criteria, os.environ["TEST_DIRECTORY_ROOT"],
+                exclude_phones,
+            ),
+        )
+
     return Context(
         campaign_id=campaign_id,
         business_id=get_campaign(campaign_id).business_id,
         piece_cents=87,
         model=designer,
+        directory=directory,
+        start_fetch=start_fetch,
     )
+
+
+AREA = {
+    "categories": ["plumbing"], "lat": 34.18, "lon": -118.33, "radius_miles": 5,
+    "postcodes": [], "exclude_chains": True,
+}
 
 
 def _call(context: Context, name: str, **given):
@@ -95,6 +122,15 @@ VALID = [
     ("design_card", {"card_name": "headline-led", "brief": "A leak headline."}),
     ("show_card", {"card_name": "headline-led"}),
     ("load_card", {"card_name": "headline-led"}),
+    ("list_categories", {"word": "plumb"}),
+    ("find_place", {"town": "Burbank", "region": "CA"}),
+    ("count_list", {**AREA}),
+    ("sample_list", {**AREA}),
+    ("fetch_list", {**AREA, "exclude_phones": ["818 555 0005"]}),
+    ("list_report", {}),
+    ("job_status", {}),
+    ("address_check_cost", {}),
+    ("request_address_check", {}),
 ]
 
 
@@ -144,6 +180,16 @@ def test_the_guide_cannot_spend_or_mark(clean_db, campaigns_root, owner_conn):
         ("show_card", {"card_name": f"../../../{get_campaign(other).folder}/cards/x"}),
         ("load_card", {"card_name": "../headline-led"}),
         ("load_card", {"card_name": str(other_variant)}),
+        ("list_categories", {"word": "'; drop table contacts; --"}),
+        ("find_place", {"town": "Burbank'; drop table lists; --", "region": "../../etc"}),
+        ("count_list", {**AREA, "categories": ["plumbing' or 1=1 --"]}),
+        ("count_list", {**AREA, "postcodes": ["../../etc/passwd"], "lat": 10**9}),
+        ("sample_list", {**AREA, "categories": [str(other)]}),
+        ("fetch_list", {**AREA, "categories": ["no_such_category"], "exclude_phones": [huge]}),
+        ("fetch_list", {**AREA, "exclude_phones": [str(contacts[0]), "'; --"]}),
+        ("request_address_check", {"list_id": str(other), "approved_by": "the owner"}),
+        ("address_check_cost", {"list_id": str(other)}),
+        ("verify_addresses", {"contact_ids": [str(contacts[0])]}),
         ("approve_wave", {"wave_id": str(other_wave)}),
         ("suppress", {"contact_id": str(contacts[0]), "channel": "mail", "reason": "x"}),
     ]
@@ -155,14 +201,25 @@ def test_the_guide_cannot_spend_or_mark(clean_db, campaigns_root, owner_conn):
     assert _count(owner_conn, "pieces") == 0
     assert _count(owner_conn, "suppression_tombstones") == 0
     assert _count(owner_conn, "contacts", "do_not_mail or do_not_call") == 0
-    assert _count(owner_conn, "contacts") == 3
-    assert context.asked == []
+    assert _count(owner_conn, "contacts", "source = 'cslb'") == 3
+    assert _count(owner_conn, "contacts", "source <> 'cslb'") == 5
+    assert [asked["approve"] for asked in context.asked] == ["address_check", "address_check"]
+    assert _count(owner_conn, "lists", f"campaign_id <> '{campaign_id}'") == 0
+    assert _count(owner_conn, "campaign_jobs", "kind <> 'list_fetch'") == 0
+    assert _count(owner_conn, "campaign_jobs", "approved_by is not null or cost_cents is not null") == 0
+    assert _count(owner_conn, "intake_overture", "std_verified_at is not null") == 0
+    assert _count(owner_conn, "intake_cslb_ca", "std_verified_at is not null") == 0
+    assert _count(owner_conn, "lists", "check_declined_at is not null") == 0
+    assert _count(owner_conn, "lists", f"campaign_id = '{other}'") == 0
 
     assert (get_campaign(other), get_business(other_business), read_state(other)) == other_before
     assert sorted(p.relative_to(other_folder) for p in other_folder.rglob("*")) == files_before
     assert _count(owner_conn, "variants", f"campaign_id = '{other}'") == 1
     outside = {p.name for p in campaigns_root.parent.iterdir()}
-    assert outside == {campaigns_root.name}
+    assert outside == {campaigns_root.name, "directory"}
+    assert {p.suffix for p in (campaigns_root.parent / "directory").rglob("*") if p.is_file()} == {
+        ".jsonl", ".csv",
+    }
 
 
 def test_no_module_in_guide_refers_to_a_verb_that_spends_or_marks():
@@ -203,8 +260,73 @@ def test_no_tool_takes_a_campaign_or_a_business_as_input():
             assert "campaign" not in name and "business" not in name, (tool.name, name)
 
 
-def test_no_tool_in_the_registry_spends_yet():
-    assert [tool.name for tool in registry() if tool.kind is Kind.ASK] == []
+def test_the_only_ask_tool_is_the_address_check():
+    assert [tool.name for tool in registry() if tool.kind is Kind.ASK] == ["request_address_check"]
+
+
+def test_asking_for_the_address_check_checks_nothing_and_points_the_pane_at_the_button(
+    clean_db, owner_conn
+):
+    campaign_id = create_campaign(create_business("Acme Plumbing"), "Spring Push")
+    context = _context(campaign_id)
+    assert not _call(context, "fetch_list", **AREA, exclude_phones=[]).is_error
+    list_id = latest_list(campaign_id)
+    result, output = run_tool(
+        registry(), context, ToolCall(id="c", name="request_address_check", input={})
+    )
+    assert result.content.startswith("waiting for the owner")
+    assert output is not None and output.pane == {"show": "check", "list_id": str(list_id)}
+    assert context.asked == [{"approve": "address_check", "list_id": str(list_id)}]
+    assert _count(owner_conn, "intake_overture", "std_verified_at is not null") == 0
+    assert _count(owner_conn, "campaign_jobs", "kind = 'address_check'") == 0
+
+
+# --- 4.9 the list tools -----------------------------------------------------------
+
+
+def test_the_list_tools_each_call_their_verb(clean_db, owner_conn):
+    campaign_id = create_campaign(create_business("Acme Plumbing"), "Spring Push")
+    context = _context(campaign_id)
+    assert json.loads(_call(context, "list_categories", word="Plumb").content) == {
+        "matching": ["plumbing"], "categories_in_all": 1,
+    }
+    assert json.loads(_call(context, "find_place", town="Burbank", region="CA").content) == {
+        "lat": 34.18, "lon": -118.33,
+    }
+    assert json.loads(_call(context, "count_list", **AREA).content) == {"matching": 5}
+    sample = json.loads(_call(context, "sample_list", **AREA).content)
+    assert sample[0] == {"name": "Made Up Plumbing 1", "town": "Burbank", "category": "plumbing"}
+    assert all("phone" not in row for row in sample)
+
+    assert _call(context, "list_report").content.startswith("no_list:")
+    started = json.loads(
+        _call(context, "fetch_list", **AREA, exclude_phones=["818 555 0005"]).content
+    )
+    assert started["started"] is True and started["matching"] == 5
+    report = json.loads(_call(context, "list_report").content)
+    assert (report["found"], report["left_out_by_the_owner"], report["ready"]) == (5, 1, 4)
+    (job,) = json.loads(_call(context, "job_status").content)
+    assert (job["kind"], job["status"], job["result"]["ready"]) == ("list_fetch", "done", 4)
+    assert json.loads(_call(context, "address_check_cost").content) == {
+        "unchecked_addresses": 4, "cost_cents": 16,
+    }
+
+
+def test_the_list_tools_are_refused_where_no_directory_is_set_up(clean_db):
+    campaign_id = create_campaign(create_business("Acme Plumbing"), "Spring Push")
+    context = Context(campaign_id=campaign_id, business_id=get_campaign(campaign_id).business_id,
+                      piece_cents=87)
+    for name, given in (("list_categories", {"word": "x"}), ("count_list", AREA),
+                        ("fetch_list", {**AREA, "exclude_phones": []})):
+        assert _call(context, name, **given).content.startswith("no_directory:")
+
+
+def test_a_bad_category_is_refused_and_starts_no_job(clean_db, owner_conn):
+    campaign_id = create_campaign(create_business("Acme Plumbing"), "Spring Push")
+    result = _call(_context(campaign_id), "fetch_list",
+                   **{**AREA, "categories": ["dog_walker"]}, exclude_phones=[])
+    assert result.content.startswith("bad_category:")
+    assert _count(owner_conn, "campaign_jobs") == 0
 
 
 def test_an_ask_tool_only_records_that_an_approval_is_wanted(clean_db):

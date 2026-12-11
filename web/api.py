@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import tempfile
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,14 @@ from pydantic import BaseModel
 from domain.errors import ValidationError
 from domain.types import TextDelta
 from guide.loop import PaneChange, SayEnd, ToolStarted, close_sitting, say
+from jobs.verify_addresses import verify_addresses
+from seams.address_verifier import AddressVerifier
+from seams.directory import Directory, ListCriteria
+from seams.lob_address import LobAddressVerifier
+from seams.overture import OvertureDirectory
+from service.campaign_jobs import campaign_jobs, fail_abandoned
+from service.lists import approve_address_check, check_preview, decline_check, fetch_and_build
+from web.background import start_job
 from seams.anthropic_model import AnthropicModel
 from seams.card_renderer import CardRenderer, ChromeRenderer, find_chrome
 from seams.model import ModelClient
@@ -104,7 +113,36 @@ def _card_renderer() -> CardRenderer | None:
     return ChromeRenderer(chrome) if chrome else None
 
 
-app = FastAPI(title="Mail Engine")
+def _directory() -> Directory | None:
+    """The business directory, or None where no release is configured."""
+    return OvertureDirectory.from_env() if os.environ.get("OVERTURE_RELEASE") else None
+
+
+def _address_verifier() -> AddressVerifier:
+    """The post office check behind the owner's button. A test key is refused: it
+    answers "undeliverable" for every address, permanently, and would empty the list
+    for good."""
+    key = os.environ.get("LOB_AV_API_KEY", "")
+    if not key:
+        raise ValidationError("no_key", "LOB_AV_API_KEY is not set, so addresses cannot be checked")
+    if key.startswith("test_"):
+        raise ValidationError(
+            "test_key", "the address check has a test key, which fails every address for good"
+        )
+    return LobAddressVerifier.from_env()
+
+
+def _job_starter():
+    return start_job
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    fail_abandoned()
+    yield
+
+
+app = FastAPI(title="Mail Engine", lifespan=_lifespan)
 _UI_DIR = Path(__file__).resolve().parent / "ui"
 templates = Jinja2Templates(directory=str(_UI_DIR / "templates"))
 app.mount("/static", StaticFiles(directory=str(_UI_DIR / "static")), name="static")
@@ -363,14 +401,30 @@ def ui_say(
     text: str = Form(...),
     model: ModelClient = Depends(_guide_model),
     renderer: CardRenderer | None = Depends(_card_renderer),
+    directory: Directory | None = Depends(_directory),
+    starter=Depends(_job_starter),
 ):
     """The guide's reply as server-sent events: text as it is written, a line when a
     tool starts, and a pane change. A refusal arrives as an `error` event."""
     get_campaign(campaign_id)
 
+    def start_fetch(criteria: ListCriteria, exclude_phones: tuple[str, ...]) -> UUID:
+        assert directory is not None
+        chosen = directory
+        return starter(
+            campaign_id,
+            "list_fetch",
+            lambda: fetch_and_build(
+                campaign_id, chosen, criteria, os.environ["DIRECTORY_ROOT"], exclude_phones
+            ),
+        )
+
     def stream():
         try:
-            for event in say(campaign_id, text, model, renderer=renderer):
+            for event in say(
+                campaign_id, text, model, renderer=renderer, directory=directory,
+                start_fetch=start_fetch if directory is not None else None,
+            ):
                 if isinstance(event, TextDelta):
                     yield _sse("text", {"text": event.text})
                 elif isinstance(event, ToolStarted):
@@ -408,6 +462,52 @@ def ui_pane_card(campaign_id: UUID, card_name: str, side: str):
         html.replace("{{mailer_code}}", _PREVIEW_MAILER_CODE),
         headers={"Content-Security-Policy": "sandbox"},
     )
+
+
+def _check_pane(campaign_id: UUID, list_id: UUID) -> RedirectResponse:
+    return RedirectResponse(f"/campaigns/{campaign_id}/pane/check/{list_id}", status_code=303)
+
+
+@app.get("/campaigns/{campaign_id}/pane/check/{list_id}")
+def ui_pane_check(request: Request, campaign_id: UUID, list_id: UUID):
+    checks = [job for job in campaign_jobs(campaign_id) if job.kind == "address_check"]
+    return templates.TemplateResponse(
+        request,
+        "pane_check.html",
+        {
+            "campaign_id": campaign_id,
+            "list_id": list_id,
+            "preview": check_preview(campaign_id, list_id),
+            "job": checks[0] if checks else None,
+        },
+    )
+
+
+@app.post("/campaigns/{campaign_id}/check/{list_id}")
+def ui_check(
+    campaign_id: UUID,
+    list_id: UUID,
+    count: int = Form(...),
+    approved_by: str = "young",
+    verifier: AddressVerifier = Depends(_address_verifier),
+    starter=Depends(_job_starter),
+):
+    """The owner's button: check the list's addresses with the post office. Carries
+    the count the owner was shown; a changed count is refused."""
+    contact_ids, cost_cents = approve_address_check(campaign_id, list_id, count)
+
+    def work() -> dict[str, Any]:
+        report = verify_addresses(verifier, contact_ids=contact_ids)
+        return {"checked": report.stamped, "could_not_be_checked": report.errored}
+
+    starter(campaign_id, "address_check", work, approved_by, cost_cents)
+    return _check_pane(campaign_id, list_id)
+
+
+@app.post("/campaigns/{campaign_id}/check/{list_id}/decline")
+def ui_decline_check(campaign_id: UUID, list_id: UUID):
+    decline_check(campaign_id, list_id)
+    return _check_pane(campaign_id, list_id)
 
 
 @app.get("/pipeline")

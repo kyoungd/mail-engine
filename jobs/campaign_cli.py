@@ -2,17 +2,69 @@
 Thin: parse, call the verb, print."""
 
 import argparse
+import os
+import re
 from uuid import UUID
+
+import psycopg
 
 from seams.card_renderer import CardRenderer, ChromeRenderer, find_chrome
 from service.campaigns import create_business, create_campaign
 from service.cards import card_problems, load_card
+from service.contacts import carry_refusals
+from service.lists import latest_list, list_report
 from service.queries import get_campaign
 
 
 def _renderer() -> CardRenderer | None:
     chrome = find_chrome()
     return ChromeRenderer(chrome) if chrome else None
+
+
+def _read_refusals(database: str) -> tuple[list[tuple], list[tuple]]:
+    """A source database's tombstones and its contacts marked do not mail, read-only.
+    A do-not-mail mark that arrived in a list file or by a merge has no tombstone, so
+    both are read."""
+    base, _, current = os.environ["READONLY_DATABASE_URL"].rpartition("/")
+    if not re.fullmatch(r"[a-z0-9_]+", database) or database == current:
+        raise SystemExit(f"--from names another database on this server, not {database!r}")
+    with psycopg.connect(f"{base}/{database}") as conn:
+        conn.read_only = True
+        with conn.cursor() as cur:
+            cur.execute(
+                "select phone_e164, list_key, channel, reason from suppression_tombstones"
+            )
+            tombstones = cur.fetchall()
+            cur.execute(
+                "select c.phone_e164, coalesce("
+                "(select i.list_key from intake_cslb_ca i where i.contact_id = c.id and i.is_primary), "
+                "(select i.list_key from intake_fbn_ca i where i.contact_id = c.id and i.is_primary)), "
+                "'mail', 'do_not_mail' from contacts c where c.do_not_mail and c.is_seed = false"
+            )
+            marked = cur.fetchall()
+    return tombstones, marked
+
+
+def _show_list(campaign_id: UUID) -> int:
+    list_id = latest_list(campaign_id)
+    if list_id is None:
+        print("this campaign has no list")
+        return 1
+    report = list_report(list_id)
+    print(f"list:               {list_id}")
+    print(f"directory release:  {report.release}, fetched {report.fetched_at.date()}")
+    print(f"found:              {report.found}")
+    for reason, count in report.set_aside.items():
+        print(f"  set aside, {reason + ':':<12}{count}")
+    print(f"  left out by owner:    {report.excluded_by_owner}")
+    print(f"  trimmed to size:      {report.trimmed}")
+    print(f"  do not mail:          {report.do_not_mail}")
+    print(f"  undeliverable:        {report.undeliverable}")
+    print(f"  sharing an address:   {report.shared_address}")
+    print(f"ready:              {report.ready}")
+    declined = report.check_declined_at
+    print(f"address check:      {'declined ' + str(declined.date()) if declined else 'not declined'}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,7 +76,11 @@ def main(argv: list[str] | None = None) -> int:
             '  python -m jobs.campaign_cli campaign add <business-id> "Spring Push"\n'
             "  python -m jobs.campaign_cli campaign show <campaign-id>\n"
             "  python -m jobs.campaign_cli campaign card check <campaign-id> <card-name>\n"
-            "  python -m jobs.campaign_cli campaign card load <campaign-id> <card-name>\n\n"
+            "  python -m jobs.campaign_cli campaign card load <campaign-id> <card-name>\n"
+            "  python -m jobs.campaign_cli campaign list show <campaign-id>\n"
+            "  python -m jobs.campaign_cli refusals carry --from mailengine_dev --dry-run\n\n"
+            "`refusals carry` reads another database's do-not-contact records, read-only, "
+            "and writes a tombstone here for each one that has none.\n"
             "A card is the folder cards/<card-name>/ in the campaign's folder. `check` exits "
             "1 when the card is refused."
         ),
@@ -52,9 +108,25 @@ def main(argv: list[str] | None = None) -> int:
         card_parser.add_argument("campaign_id", type=UUID)
         card_parser.add_argument("card_name")
 
+    listing = campaign.add_parser("list").add_subparsers(dest="list_verb", required=True)
+    listing.add_parser("show").add_argument("campaign_id", type=UUID)
+
+    refusals = nouns.add_parser("refusals").add_subparsers(dest="verb", required=True)
+    carry = refusals.add_parser("carry")
+    carry.add_argument("--from", dest="source", required=True, help="the database to read")
+    carry.add_argument("--dry-run", action="store_true", help="count, and write nothing")
+
     args = parser.parse_args(argv)
 
-    if args.noun == "business":
+    if args.noun == "refusals":
+        tombstones, marked = _read_refusals(args.source)
+        print(f"read from {args.source}: {len(tombstones)} tombstones, "
+              f"{len(marked)} contacts marked do not mail")
+        if not args.dry_run:
+            print(f"tombstones written here: {carry_refusals([*tombstones, *marked])}")
+    elif args.verb == "list":
+        return _show_list(args.campaign_id)
+    elif args.noun == "business":
         print(create_business(args.name, args.phone, args.web, args.licence, args.town))
     elif args.verb == "add":
         print(create_campaign(args.business_id, args.name))

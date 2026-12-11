@@ -34,12 +34,13 @@ _AUDIENCE_KEYS = {
     "zip_prefix",
     "area_code",
     "not_responded_to_wave",
+    "list",
     "limit",
 }
 # A contact who received a piece but has not responded sits in one of these stages.
 _NON_RESPONSE_STAGES = ["prospect", "in_sequence"]
 # One table per adapter (FR-1). Readers union over them; identity is per-source.
-_INTAKE_TABLES = ("intake_cslb_ca", "intake_fbn_ca")
+_INTAKE_TABLES = ("intake_cslb_ca", "intake_fbn_ca", "intake_overture")
 # The one verdict that excludes (§5's verified vendor facts): the deliverable_*_unit
 # variants are deliverable-family and stay mailable.
 _UNDELIVERABLE = "undeliverable"
@@ -117,6 +118,16 @@ def _audience_where(rule: dict[str, Any]) -> tuple[sql.Composed, list[Any]]:
     if "stage" in rule:
         clauses.append(sql.SQL("c.stage_snapshot::text = any(%s)"))
         params.append(list(rule["stage"]))
+    if "list" in rule:
+        # Members of one campaign's list only (list-flow.md step 9). A filter like the
+        # others: every always-on clause above still applies to a member.
+        clauses.append(
+            sql.SQL(
+                "exists (select 1 from list_members m "
+                "where m.contact_id = c.id and m.list_id = %s::uuid)"
+            )
+        )
+        params.append(str(rule["list"]))
     if "not_responded_to_wave" in rule:
         clauses.append(
             sql.SQL(

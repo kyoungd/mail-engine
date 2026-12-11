@@ -128,6 +128,7 @@ def clean_db(owner_url: str, applied_migrations):
                 "intake_cslb_ca, intake_fbn_ca, contact_merge_map, "
                 "assignment_batches, feed_watermarks, "
                 "suppression_tombstones, dnc_subscriptions, dnc_snapshots, "
+                "campaign_jobs, list_members, lists, list_fetches, intake_overture, "
                 "campaign_messages, campaigns, businesses "
                 "restart identity cascade"
             )

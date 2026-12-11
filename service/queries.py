@@ -377,6 +377,8 @@ def search_contacts(q: str, limit: int = 50) -> list[ContactSummary]:
                 "  select contact_id, list_key, trades from intake_cslb_ca"
                 "  union all"
                 "  select contact_id, list_key, trades from intake_fbn_ca"
+                "  union all"
+                "  select contact_id, list_key, trades from intake_overture"
                 "), agg as ("
                 "  select i.contact_id,"
                 "         string_agg(distinct i.list_key, '|' order by i.list_key) as list_keys,"

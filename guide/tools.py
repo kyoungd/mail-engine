@@ -24,8 +24,9 @@ from derivation.readout import cards_per_customer
 from domain.errors import ValidationError
 from domain.types import ToolCall, ToolResult, ToolSpec
 from seams.card_renderer import CardRenderer
+from seams.directory import Centre, Directory, ListCriteria
 from seams.model import ModelClient
-from service import campaigns, cards
+from service import campaign_jobs, campaigns, cards, lists
 
 
 class Kind(StrEnum):
@@ -41,6 +42,9 @@ class Context:
     piece_cents: int
     model: ModelClient | None = None
     renderer: CardRenderer | None = None
+    directory: Directory | None = None
+    # The one thing the guide may start that runs on after its reply: a list fetch.
+    start_fetch: Callable[[ListCriteria, tuple[str, ...]], UUID] | None = None
     asked: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -167,8 +171,231 @@ def _show_card(context: Context, given: dict[str, Any]) -> Output:
     )
 
 
+_CRITERIA: dict[str, dict[str, Any]] = {
+    "categories": {
+        "type": "array", "items": {"type": "string"},
+        "description": "the directory's own category names, from list_categories",
+    },
+    "lat": {"type": ["number", "null"], "description": "the centre, from find_place"},
+    "lon": {"type": ["number", "null"]},
+    "radius_miles": {"type": ["number", "null"]},
+    "postcodes": {
+        "type": "array", "items": {"type": "string"},
+        "description": "five-digit postcodes; empty for none",
+    },
+    "exclude_chains": {"type": "boolean"},
+}
+
+
+def _directory(context: Context) -> Directory:
+    if context.directory is None:
+        raise ValidationError("no_directory", "no business directory is set up here")
+    return context.directory
+
+
+def _criteria(given: dict[str, Any]) -> ListCriteria:
+    centre = None
+    if given["lat"] is not None and given["lon"] is not None:
+        centre = Centre(lat=given["lat"], lon=given["lon"])
+    return ListCriteria(
+        categories=tuple(given["categories"]),
+        centre=centre,
+        radius_miles=given["radius_miles"],
+        postcodes=tuple(given["postcodes"]),
+        exclude_chains=given["exclude_chains"],
+    )
+
+
+def _the_list(context: Context) -> UUID:
+    list_id = lists.latest_list(context.campaign_id)
+    if list_id is None:
+        raise ValidationError("no_list", "this campaign has no list yet")
+    return list_id
+
+
+def _list_categories(context: Context, given: dict[str, Any]) -> Output:
+    word = given["word"].strip().lower().replace(" ", "_")
+    every = _directory(context).categories()
+    matching = [category for category in every if word in category]
+    return Output(json.dumps({"matching": matching[:80], "categories_in_all": len(every)}))
+
+
+def _find_place(context: Context, given: dict[str, Any]) -> Output:
+    centre = _directory(context).locate(given["town"], given["region"])
+    return Output(json.dumps({"lat": centre.lat, "lon": centre.lon}))
+
+
+def _count_list(context: Context, given: dict[str, Any]) -> Output:
+    return Output(json.dumps({"matching": _directory(context).count(_criteria(given))}))
+
+
+def _sample_list(context: Context, given: dict[str, Any]) -> Output:
+    rows = _directory(context).sample(_criteria(given), 10)
+    return Output(
+        json.dumps(
+            [{"name": row.name, "town": row.city, "category": row.category} for row in rows]
+        )
+    )
+
+
+def _fetch_list(context: Context, given: dict[str, Any]) -> Output:
+    criteria = _criteria({key: given[key] for key in _CRITERIA})
+    matching = _directory(context).count(criteria)
+    if context.start_fetch is None:
+        raise ValidationError("no_directory", "a list cannot be fetched here")
+    job_id = context.start_fetch(criteria, tuple(given["exclude_phones"]))
+    return Output(
+        json.dumps(
+            {
+                "started": True,
+                "job": str(job_id),
+                "matching": matching,
+                "note": "The list is being fetched. Its result arrives with the owner's "
+                "next message; job_status shows it sooner.",
+            }
+        )
+    )
+
+
+def _list_report(context: Context, given: dict[str, Any]) -> Output:
+    report = lists.list_report(_the_list(context))
+    return Output(
+        json.dumps(
+            {
+                "found": report.found,
+                "set_aside_before_loading": report.set_aside,
+                "left_out_by_the_owner": report.excluded_by_owner,
+                "trimmed_to_size": report.trimmed,
+                "do_not_mail": report.do_not_mail,
+                "undeliverable": report.undeliverable,
+                "sharing_an_address": report.shared_address,
+                "ready": report.ready,
+                "directory_release": report.release,
+                "fetched_on": report.fetched_at.date().isoformat(),
+                "address_check_declined": report.check_declined_at is not None,
+            }
+        )
+    )
+
+
+def _job_status(context: Context, given: dict[str, Any]) -> Output:
+    return Output(
+        json.dumps(
+            [
+                {"kind": job.kind, "status": job.status, "result": job.result,
+                 "error": job.error, "started": job.started_at.isoformat(timespec="minutes")}
+                for job in campaign_jobs.campaign_jobs(context.campaign_id)
+            ]
+        )
+    )
+
+
+def _address_check_cost(context: Context, given: dict[str, Any]) -> Output:
+    list_id = _the_list(context)
+    return Output(
+        json.dumps(
+            {
+                "unchecked_addresses": len(lists.unchecked_members(list_id)),
+                "cost_cents": lists.address_check_cost(list_id),
+            }
+        )
+    )
+
+
+def _request_address_check(context: Context, given: dict[str, Any]) -> Output:
+    list_id = _the_list(context)
+    context.asked.append({"approve": "address_check", "list_id": str(list_id)})
+    return Output(
+        "waiting for the owner: the count, the cost and the buttons to approve or decline "
+        "are on the page now. Nothing is checked or spent until the owner presses one.",
+        pane={"show": "check", "list_id": str(list_id)},
+    )
+
+
 def registry() -> list[Tool]:
     return [
+        Tool(
+            "list_categories",
+            "Search the business directory's own category names for a word (for "
+            "example 'plumb' or 'restaurant'). A list can only be asked for by these "
+            "names. Propose the categories to the owner; do not pick silently.",
+            _schema(word={"type": "string"}),
+            Kind.LOOK,
+            _list_categories,
+        ),
+        Tool(
+            "find_place",
+            "Find the middle of a town in the directory, as a latitude and longitude to "
+            "measure a radius from. The region is the two-letter state. Slow the first "
+            "time a town is asked for.",
+            _schema(town={"type": "string"}, region={"type": "string"}),
+            Kind.LOOK,
+            _find_place,
+        ),
+        Tool(
+            "count_list",
+            "Count the businesses that match: the categories, and either a centre with "
+            "a radius in miles, or postcodes, or both. Free and repeatable. Use it "
+            "before fetching, and tell the owner the count.",
+            _schema(**_CRITERIA),
+            Kind.LOOK,
+            _count_list,
+        ),
+        Tool(
+            "sample_list",
+            "Ten of the businesses that match, to show the owner what kind of business "
+            "the list would hold.",
+            _schema(**_CRITERIA),
+            Kind.LOOK,
+            _sample_list,
+        ),
+        Tool(
+            "fetch_list",
+            "Fetch the matching businesses and build this campaign's list from them. "
+            "Public data: free, nothing is spent and nothing is sent. Only after the "
+            "owner has agreed the categories, the area and the count. exclude_phones "
+            "is the owner's existing customers' phone numbers to leave out; empty for "
+            "none. It runs on after your reply.",
+            _schema(
+                **_CRITERIA,
+                exclude_phones={"type": "array", "items": {"type": "string"}},
+            ),
+            Kind.MAKE,
+            _fetch_list,
+        ),
+        Tool(
+            "list_report",
+            "This campaign's list in counts: found, set aside and why, and ready to "
+            "mail. The parts sum to what was found.",
+            _schema(),
+            Kind.LOOK,
+            _list_report,
+        ),
+        Tool(
+            "job_status",
+            "The campaign's recent long jobs (a list fetch, an address check) and how "
+            "each ended.",
+            _schema(),
+            Kind.LOOK,
+            _job_status,
+        ),
+        Tool(
+            "address_check_cost",
+            "How many of the list's addresses the post office has not been asked "
+            "about, and what checking them would cost.",
+            _schema(),
+            Kind.LOOK,
+            _address_check_cost,
+        ),
+        Tool(
+            "request_address_check",
+            "Put the address check in front of the owner to approve or decline. It "
+            "costs money, so only the owner's button starts it. Call this after "
+            "telling the owner the cost and what skipping the check is likely to waste.",
+            _schema(),
+            Kind.ASK,
+            _request_address_check,
+        ),
         Tool(
             "fit_check",
             "Work out how many cards one customer's worth pays for. Call this whenever "

@@ -16,7 +16,17 @@
     return p;
   }
 
+  function showCheck(what) {
+    if (!/^[0-9a-f-]{36}$/.test(what.list_id || "")) return;
+    pane.textContent = "";
+    var iframe = document.createElement("iframe");
+    iframe.className = "check-frame";
+    iframe.src = "/campaigns/" + campaign + "/pane/check/" + what.list_id;
+    pane.appendChild(iframe);
+  }
+
   function showPane(what) {
+    if (what && what.show === "check") return showCheck(what);
     if (!what || what.show !== "card" || !/^[a-z0-9-]+$/.test(what.card_name || "")) return;
     pane.textContent = "";
     var title = document.createElement("h3");
