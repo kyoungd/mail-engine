@@ -43,6 +43,30 @@ conversation (§5); the guide emails when something is waiting (§4). Parts mark
 | **The pane beside it** | Shows what the guide is talking about. The guide changes what is shown; the owner can reopen anything shown earlier. |
 | **The strip above** | Where the campaign stands: the steps in order, with the present one marked. It shows position and no numbers, so that it does not become a dashboard. |
 
+### How the strip is decided  *(decided 2026-12-12; plan 13.6 and 13.7)*
+
+The marked step is the first thing not yet done, in the order of the day:
+
+| Step | Done when |
+|---|---|
+| The question | The question and the way of answering are recorded |
+| The list | The campaign has a list |
+| The card | A card has been designed and is in the campaign's folder |
+| The page | That card has its page. A campaign answered by phone has no such step |
+| The plan | The mailings are planned (loading the card is part of this step) |
+| Approval | A mailing is being sent or has been sent |
+| Mailed | Every mailing has been sent |
+| The answer | — |
+
+Three things hold:
+
+- **Once there is a mailing, the mailings decide.** The strip does not go back to a
+  making step.
+- **A mailing that is being sent counts as mailed,** including one whose sending
+  stopped half way: cards are with the printer.
+- **The strip moves with the conversation.** It is marked again after every reply of
+  the guide and after every button in the pane, without reloading the page.
+
 There is one other page: a list of the owner's campaigns, with a way to start a new
 one.
 
@@ -214,6 +238,23 @@ the exact audience, the artwork, and the cost, with a button.
 - **Why not a typed yes.** "Yes, but make the headline bigger first" must not send a
   mailing. And the guide reads things it did not write: a downloaded list, a web page
   it searched. Text inside those must never be able to approve anything.
+
+### What approval freezes  *(decided 2026-12-12; plan 13.4 and 13.5)*
+
+A card in the post cannot be changed, so nothing it leads to may change under it.
+Once any mailing is approved:
+
+| Frozen | Belongs to | Why |
+|---|---|---|
+| The card and its page | The mailing | The approval's fingerprint covers them |
+| The business's name | The business | The landing page is titled and signed with it |
+| The phone number | The business | It is printed on the card and shown on the page |
+| The page name | The business | It is the address printed on the card |
+| The way of answering (page, phone, both) | The campaign | It decides what the card tells the reader to do |
+
+The guide is refused in words and says so. A different way of answering is a new
+campaign. Before any approval the name can be changed, but never to a blank and never
+to a name another business holds.
 
 ## 4. Long jobs
 

@@ -1662,3 +1662,29 @@ Left as they are, and noted: `use-cases.md` shows a sample of twenty where
 `list-flow.md` says about ten; `card-flow.md` step 5 calls a script on a card advice
 where its own open question says it is refused. Both describe built behaviour and are
 to be read from the code, not settled from the documents.
+
+## The review of the stage 8 commit: what approval freezes, and how the strip is decided (decided 2026-12-12)
+
+A review of commit `e24344c` by the built-in reviewer, run as a trial of how far such
+a review can be trusted, gave six findings. Each was read against the code and held.
+None was caught by the suite, which was green. The designed behaviour is now in
+`chat-flow.md`; the work is plan 13.4 to 13.7. No code was changed with this entry.
+
+- **The business's name is frozen with the phone and the page name** once a mailing
+  is approved. The landing page prints the name live and no fingerprint covers it, so
+  the guide could rename a business under cards already in the post.
+- **A name is never blank, and never one another business holds.** `start_campaign`
+  finds a business by its name; a rename would otherwise make the next campaign for
+  the old name open a second, empty business.
+- **The way of answering is frozen at approval.** This goes further than the finding,
+  which was about the strip going backwards: the cause is that nothing stopped the
+  change. My judgment; to be overturned if a campaign should be able to add a page
+  between mailings.
+- **The card and page steps are read from the campaign's folder, not from loaded
+  cards.** Loading refuses a card without its page, so both turned true together and
+  "The page" was never marked. Loading is counted with "The plan". My judgment; the
+  other choice was to keep load state and drop "The page" as a step of its own.
+- **Once there is a mailing, the mailings decide the step, and a mailing being sent
+  counts as mailed.**
+- **The strip is marked again after each reply and each button.** The step travels
+  with the reply's end, and one read-only route serves the buttons in the pane.

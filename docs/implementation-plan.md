@@ -212,6 +212,8 @@ Every column has a writer and a reader named at the step that adds it.
 | `approve_wave`, `_state_hash`, `execute_wave` | The stored audience and the price; print sends only who was approved | 14.3, 14.4 |
 | `guide.loop.say`, `close_sitting`, `web/api.py` `ui_say` and `ui_done` | A model failure is said; the close takes the lock | 13.1, 13.3 |
 | `claim_page_name`, `web/public.py` | Reserved names; the host must be under the landing domain | 13.2 |
+| `update_business`, `set_response_mode` | The name is checked and is frozen with the phone; the way of answering is frozen at approval | 13.4, 13.5 |
+| `derivation/campaign_step.py`, `service/queries.py` `campaign_made`, `web/ui/static/chat.js`, the reply's `end` event | The step is decided from what is made, then from the mailings; the strip is re-marked after every turn and every button | 13.6, 13.7 |
 | `check_card` | `no_offer_code` becomes advice | 15.2 |
 | `suppress`, a new route and pane | The owner records a request not to be mailed | 15.3 |
 | `plan_cycle` | Keeps the members beyond the size as slices; a later cycle for the next slice | 15.4, 17.1 |
@@ -243,7 +245,7 @@ adapter class is constructed only in `web` and `jobs` and handed down as an argu
 | 10 | The reports | 0025 | The first readout |
 | 11 | The end of a campaign | — | The final readout, the rest, the export |
 | 12 | Each customer's data kept apart | 0020 | The same plumber held twice, once for each business |
-| 13 | Three fixes | — | A model failure said in the conversation |
+| 13 | Seven fixes | — | A model failure said in the conversation; the strip tells the truth |
 | 14 | The record, and what is approved is what prints | 0021 to 0023 | A mailing that prints exactly who was approved |
 | 15 | The six rules, the owner's sign-offs completed, and slices | 0024 | The guide refused when it skips a step |
 | 16 | Before the second mailing | 0026 | A note in the inbox; a brief no model wrote |
@@ -1405,7 +1407,7 @@ stage 17 adds to stage 11.
 | Stage | What | Migrations | Shown at the end |
 |---|---|---|---|
 | 12 | Each customer's data kept apart | 0020 | The same plumber fetched for two businesses is two records; every crossing test fails to cross |
-| 13 | Three fixes | — | A model failure said in the conversation; `app` refused as a page name; "done" cannot race a turn |
+| 13 | Seven fixes | — | A model failure said in the conversation; `app` refused as a page name; "done" cannot race a turn; the name on the page cannot change under a card in the post; the strip follows the conversation |
 | 14 | The record, and what is approved is what prints | 0021, 0022, 0023 | The log of one rehearsal campaign; a mailing that prints exactly the approved audience less one new opt-out |
 | 15 | The six rules; the offer code as advice; the owner's third sign-off; slices kept | 0024 | The guide refused when it skips a step; an untraceable card mailed with the choice in the log; a refusal taken by phone recorded by the owner |
 | — | **Stage 9.3: the first real mailing** | — | — |
@@ -1602,7 +1604,12 @@ export, the conversation, the jobs.
 directory fetched for two made-up businesses. Shown: two files, two sets of contacts,
 no shared id, and an opt-out in one that the other does not see.
 
-### Stage 13 — three fixes
+### Stage 13 — seven fixes
+
+13.1 to 13.3 came from the design review. 13.4 to 13.7 came from a review of the stage 8
+commit (`e24344c`) on 2026-12-12, each read against the code before it was written
+here; the designed behaviour is in `chat-flow.md` ("How the strip is decided", and
+"What approval freezes") and the reasons in `decisions.md`.
 
 **13.1 A model failure is said in the conversation.** 🟡 `chat-flow.md` §5.
 - `guide.loop.say` turns `ModelRefused`, `ModelCutOff`, `BadToolInput`, and an error
@@ -1629,6 +1636,61 @@ no shared id, and an opt-out in one that the other does not see.
 `campaign_lock`; a turn in progress makes the button answer "busy", as a second
 message does.
 - *Test (A):* a close during a held lock is refused and the state file is untouched.
+
+**13.4 The business's name is checked, and is frozen with the phone.** 🟡
+`update_business`. Today it guards only the phone, while the landing page prints the
+name live (`landing_head.html`, `landing_foot.html`, `landing_ended.html`) and the
+name is in no fingerprint.
+- A name is trimmed; a blank one is refused (`bad_name`, the code `start_campaign`
+  already gives). A name another business holds, compared as `start_campaign` compares
+  (`lower(name)`), is refused (`name_taken`).
+- A changed name goes through `_refuse_if_mailed`, as a changed phone does: once any
+  mailing of the business is approved, `frozen_by_mailing`. The same name given again
+  is not a change.
+- *Tests (A, `test_campaigns.py`):* a blank name refused and the old one kept; another
+  business's name refused; a rename before any approval is shown on the campaign page;
+  a rename after an approval is refused and the landing page still shows the old name;
+  the unchanged name passes after approval. (A, `test_guide_tools.py`):
+  `set_business` gives the guide the refusal in words.
+
+**13.5 The way of answering is frozen at approval.** 🟡 `set_response_mode` has no
+guard today, so a campaign answered by phone can be turned into one answered on a page
+after its cards are approved. Once any mailing of the campaign is approved it is
+refused (`frozen_by_mailing`); the same mode given again is not a change. A different
+way of answering is a new campaign.
+- *Tests (A):* changed before approval; refused after; the same mode passes after.
+
+**13.6 The step is decided from what is made, then from the mailings.** 🟡
+`campaign_step` and `campaign_made`.
+- *The card* is done when the campaign's folder holds a designed card. *The page* is
+  done when that card has its page. Both are read from the folder (`service/cards.py`
+  already reads `page.json` there), no longer from loaded variants, which made the two
+  turn true in the same instant so that "The page" was never the present step.
+  Loading the card belongs to "The plan".
+- Once the campaign has any mailing, the step is decided from the mailings alone:
+  every one sent, "The answer"; any one `executing` or `sent`, "Mailed"; otherwise
+  "Approval". The making steps are consulted only when there is no mailing, so the
+  strip cannot go back.
+- The signature keeps its five arguments; what is passed for the card and the page
+  changes.
+- *Tests (U):* the table of states gains: card designed and no page, "page"; a page
+  and nothing loaded, "plan"; one mailing `executing`, "mailed"; mailings present with
+  no page flag, never "page". (A): a campaign answered on a page shows "The page"
+  marked after `design_card` and before `build_page`. The existing table's rows are
+  kept where the new rule agrees and replaced where it does not; the table is a unit
+  test.
+
+**13.7 The strip follows the conversation.** 🟡 The strip is drawn once when the page
+loads, and `chat.js` never touches it; the approval and address-check buttons post
+inside the pane's frame.
+- The reply's `end` event carries the step (`step`, and `steps` because the way of
+  answering can add or remove "The page"). `chat.js` re-marks the strip from it.
+- After a button in the pane is pressed, the page asks for the step again
+  (`GET /campaigns/{id}/step`, read-only, behind the session) and re-marks the strip.
+- *Tests (A, `test_web_chat.py`):* the `end` event of a turn that designs a card
+  carries the next step; the step route answers the present step and refuses a
+  campaign of another business once 12 is built; signed out, it is refused. The
+  browser's side is checked by hand in the rehearsal (14.5) and noted there.
 
 ### Stage 14 — the record, and what is approved is what prints
 

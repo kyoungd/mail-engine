@@ -515,7 +515,7 @@ guard refuses to run there.
   first version.
 - **The plan, same day:** `implementation-plan.md` §10 is stages 12 to 18 with
   sub-steps, tiers, tests and draft SQL, and §1 to §9 are brought into line. Build
-  order: 12 customers kept apart (migration 0020) → 13 three fixes → 14 the log, the
+  order: 12 customers kept apart (migration 0020) → 13 seven fixes → 14 the log, the
   guide's cost, the approved audience (0021 to 0023) → 15 the six rules, the offer
   code as advice, the owner's do-not-mail button, slices kept (0024) → **9.3 the real
   mailing** → 10 the reports (0025) and 16 the emails, the brief, neutral turns (0026)
