@@ -28,9 +28,16 @@ response is a phone call has no page, and goes from step 1 to step 7.
 
 - **The page is optional.** Some campaigns only ask the reader to call. Nothing in the
   flow requires a page.
-- **A response must be countable.** With a page, every card carries its own code. With
-  no page, every card version carries an offer code the caller is asked for. A card with
-  neither cannot be mailed, because its result could not be read.
+- **A response should be countable, and the owner decides.** With a page, every card
+  carries its own code. With no page, the guide recommends an offer code the caller is
+  asked for. An offer code usually goes with a discount and adds a little friction, and
+  some owners will not want one. A card with neither can still be mailed (decided
+  2026-12-12, reversing the earlier rule). The guide says once, before approval, what
+  is lost: the campaign can never show whether mail paid, and the only figure will be
+  the owner's own count of new customers. The choice is recorded in the campaign's log.
+  There is no confirmation box for it.
+- **Calls go to the owner's own number.** A small business wants to build its own
+  number. There is no separate tracked number, in this version or planned.
 
 ---
 
@@ -42,11 +49,15 @@ cannot tell them.
 | The reader responds by | What is printed on the card | What can be counted |
 |---|---|---|
 | **A page** | A web address and QR code carrying that card's own code | Each visit and each action, traced to the exact card and the business it was mailed to |
-| **A call only** | The phone number and an offer code for that card version | How many callers gave the code. Not which business called. |
-| **Both** | Both of the above | Both; a caller who gives the code is counted by the code |
+| **A call only, with an offer code** | The owner's own phone number and an offer code | How many callers gave the code, as the owner counts them. Not which business called. |
+| **A call only, with no code** | The owner's own phone number | Nothing. Only the owner's own count of new customers. |
+| **Both** | A page's address and code, and the phone number, with an offer code if the owner wants one | Both; a caller who gives the code is counted by the code |
 
-The guide says this plainly when the owner chooses a call only: it can answer "does
-mail bring me customers?" and can compare two cards, and it cannot say who called.
+The guide says this plainly when the owner chooses a call only: with an offer code it
+can answer "does mail bring me customers?", the count depends on the owner asking
+callers and is likely to be low, and it cannot say who called. With no code the
+mailing cannot be measured at all. The guide recommends the code and the owner
+decides.
 
 ## 2. Name
 
@@ -145,7 +156,7 @@ from the domain that holds a login.
 | Opens the address with no code | The business's current page, with no form. Not recorded: a visit with no card cannot be matched to anyone, and is never guessed onto a card. A link preview by a message app is not recorded either. |
 | Taps to call | A tap, against that card. The call itself is not heard. |
 | Sends the form | A response, against that card, and an email to the address the owner gave for leads |
-| Asks not to be mailed again | A do-not-contact mark on that business. It is left out of every later mailing, and the mark survives deletion of the contact. |
+| Asks not to be mailed again | A do-not-contact mark on that business, **for the customer whose page it is.** It is left out of every later mailing by that customer, and the mark survives deletion of the contact and a fresh fetch of the list. It says nothing about any other customer's mailings (decided 2026-12-12). |
 | Calls and gives the offer code | Nothing, until the owner tells the guide (step 8) |
 
 The page is served by us, so the request is the record. No outside analytics service is
@@ -170,9 +181,11 @@ visit is context.
 ## 8. Count
 
 - **Page responses** are counted as they happen.
-- **Call responses** are counted by the owner. The guide asks, at a set time after each
-  mailing, how many callers gave each offer code, and records the owner's answer with
-  the date. It says in the report that this number is the owner's count.
+- **Call responses** are counted by the owner. The guide asks how many callers gave
+  the offer code, once, in the note it sends when a report is due (PRD FR-11), and
+  records the owner's answer with the date. The report says this number is the owner's
+  count and is likely to be low. With no offer code there is nothing to ask for but
+  the owner's count of new customers.
 - **The owner's own knowledge** is asked for too: how many of these became customers,
   and what they were worth. Without it the report stops at the response.
 
@@ -199,10 +212,10 @@ business. An old card never opens a dead address or a different offer.
 
 ## What this changes elsewhere
 
-- **The card checker** refuses a card with no web address carrying the code. That is
-  right only when the campaign has a page. For a call-only campaign it must look for the
-  offer code instead. Not yet changed: the checker's test was approved as it stands, and
-  changing it needs approval.
+- **The card checker** refuses a card with no web address carrying the code only when
+  the campaign has a page. For a call-only campaign it looks for the offer code. A
+  missing offer code is a refusal today and becomes advice (plan 15.2): the owner may
+  mail without one.
 - **The database** needs a change: somewhere to keep a lead, a new kind of event for a
   sent form, and our own page as a recognised source of events beside the printer and
   the analytics service. A database change is the most carefully controlled kind of
@@ -219,15 +232,21 @@ business. An old card never opens a dead address or a different offer.
 2. **The shared domain.** Not chosen.
 3. **How much of a visit count is not people.** Unmeasured. Decides whether a bare
    visit is reported at all.
-4. **The QR code.** Nothing generates one per card today (also open in `card-flow.md`).
+4. **The QR code.** Settled: the printer draws it for each card (plan C3, step 2.3).
 5. **How long a reader's name and number are kept.** The form holds the owner's leads,
    not ours. What it collects is settled (step 7); how long it is kept is not.
 6. **The offer code's shape:** how short, and whether it reads well aloud.
-7. **A changed phone number.** A frozen page carries the number it was approved with.
-   What happens when the business's number changes is undecided.
-8. **A call counted without the owner.** A separate phone number for each card version
-   would count calls by itself. It costs money per number and is not in the first
-   version.
+7. **A changed phone number.** Settled for now: once any mailing of a business is
+   approved, its phone number and page name cannot be changed (plan 6.3). What an
+   owner whose number really changes does is undecided.
+8. **A call counted without the owner.** Settled 2026-12-12: not done. A separate phone
+   number would count calls by itself, but the operator's view is that a small business
+   wants callers on its own number. Calls are counted by the owner, with an offer code
+   if they want one, or looked into by asking customers afterwards.
+9. **Reserved page names.** A business can claim `app` or `www` as its page name today,
+   which would clash with the private site's host, and the public site does not check
+   that a request's host ends in the landing domain. Both are to be fixed before the
+   first real mailing.
 
 ## Corrected 2026-12-10
 

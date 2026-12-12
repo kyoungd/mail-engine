@@ -106,12 +106,15 @@ this can be repeated freely.
 
 ## 4. Recall
 
-What has been fetched before is remembered, so the same data is not fetched twice.
+What has been fetched before for this customer is remembered, so the same data is not
+fetched twice for them. **Nothing is recalled across customers** (PRD SR-1, decided
+2026-12-12): a fetch made for one customer is never reused for another, even though
+the source is public.
 
-- Every fetch is recorded: the source, its release, the criteria, the date, the row
-  count, and the file it produced.
-- If an earlier fetch of the same release already covers the area and categories asked
-  for, it is reused.
+- Every fetch is recorded: the customer, the source, its release, the criteria, the
+  date, the row count, and the file it produced.
+- If an earlier fetch of the same release for the same customer already covers the
+  area and categories asked for, it is reused.
 - The directory publishes a new release regularly. A remembered fetch carries its
   release, and the guide says how old it is. When to refresh is an open question (below).
 
@@ -126,7 +129,8 @@ project's code and not one of its dependencies.
   fields are transferred.
 - The result is written to a file beside the repository, never in it, in a folder named
   for the release. This is the same arrangement the DNC files already use, where the
-  folder name is the version.
+  folder name is the version. Under it, each customer's fetches are kept in the
+  customer's own folder (plan 12.6).
 - The fetched file is kept permanently. It is the record of exactly what a mailing was
   built from.
 
@@ -141,8 +145,8 @@ particular:
 
 - the directory gives an address as one line of free text, which is split and carried as
   given; it is not corrected here
-- a record can have several phones; which one identifies the business is an open
-  question (below)
+- a record can have several phones; the first identifies the business (settled,
+  question 2 below)
 - the directory's category is mapped to the trade the rest of the system uses
 
 ## 7. Load
@@ -150,11 +154,20 @@ particular:
 The existing loader takes the standard file. It already does what is needed:
 
 - phones are normalized to one format
-- a business already in the database, matched by phone, is attached to, not duplicated
-- a business marked do not mail stays marked; loading never clears it
+- a business already held **by this customer**, matched by phone, is attached to, not
+  duplicated
+- a business this customer has marked do not mail stays marked; loading never clears it
 
-A contact is one phone number. A business that is in both the licence list and the
-directory becomes one contact with two sources behind it.
+A contact is one phone number within one customer's data. A business that is in two of
+a customer's sources becomes one contact with two sources behind it. The same business
+fetched for two customers is two unrelated contacts (PRD SR-1).
+
+**To change (decided 2026-12-12):** today the contact table holds one row for each
+phone number across the whole database (`contacts_phone_unique`), and the do-not-mail
+mark and its tombstone carry no customer. Contacts, marks, and tombstones become the
+customer's own, unique within the customer. This is a change to the contact and
+suppression tables, the most carefully controlled kind in this repository, and it is
+built before the first real mailing so that the first list lands in the right shape.
 
 ## 8. Clean
 
@@ -173,11 +186,14 @@ A record that should not be mailed is set aside, not deleted, and its reason is 
 
 ## 9. Select
 
-The owner's list is a selection of contacts, not a private copy of the data. The data is
-held once; two requests for the same businesses do not cause two downloads.
+A list is a selection from the customer's own contacts. Within one customer the data is
+held once: two campaigns of the same customer that want the same businesses do not
+cause two downloads or two copies.
 
-In the first phase there is one owner. The owner is still recorded on every list from the
-start, so that adding more owners later does not mean rebuilding this step.
+**Across customers nothing is held once** (PRD SR-1, decided 2026-12-12, replacing the
+earlier "the data is held once"). Each customer has their own contacts, their own
+fetched files, their own address-check results, and their own do-not-contact marks.
+A customer's list is never visible to, or reused for, another customer.
 
 ## 10. Check
 
@@ -203,7 +219,8 @@ The guide tells the owner, in plain words:
 - how many are ready to mail
 - how old the data is
 
-Then the campaign moves on to its hypothesis and its card.
+Then the campaign moves on to its card. The fit check and the question came before
+the list (`chat-flow.md`, the strip).
 
 ## 12. Cycle
 
@@ -228,7 +245,44 @@ The guide keeps the calendar: which mailing of the cycle a list is on, when the 
 due, and when a resting list becomes available again. A resting list is kept out of new
 audiences. Anyone who responded or asked not to be contacted leaves the cycle at once.
 
-Each mailing in the cycle is proposed by the guide and approved by the owner.
+Each mailing in the cycle is proposed by the guide and approved by the owner. Nothing
+is mailed on a standing schedule.
+
+### Contacts are kept and come round again  *(decided 2026-12-12)*
+
+A small company's market is a few thousand addresses, not an endless supply. And
+silence is mostly timing: research from the Ehrenberg-Bass Institute puts the share of
+business buyers who are in the market in any one quarter at about 5%. A business that
+ignored a card in March may need the service in November. So a contact is not used
+once and thrown away.
+
+- **Every contact stays** in the customer's data with its history: when it was mailed,
+  which card, and any response. It becomes available again when its rest ends, this
+  year, next year, and the year after.
+- **Slices take turns.** A list larger than the monthly amount is divided into slices
+  of that size, in a fixed order. Each cycle goes to the next slice. The first slice
+  comes round again only when every slice has had a turn and its own rest has passed.
+  With 3,000 businesses and 300 cards a month that is ten slices and about two and a
+  half years for one round, at a steady spend.
+- **A slice is refreshed before it is mailed again.** The source is fetched again for
+  this customer. Businesses that closed or moved drop out; new ones join the waiting
+  slices; every do-not-contact mark and every responder stays out. The owner is shown
+  what changed. The address check, if the owner uses it, is offered for the changed
+  addresses only.
+- **Responders leave the prospecting audience** and stay in the owner's records. They
+  are the owner's leads to follow up, not strangers to prospect.
+- **When to stop** is advised from the running total, not from one cycle
+  (`report-flow.md`, step 8).
+
+No published figure was found for how long to rest a contact or for how many years to
+keep mailing one that never answers. The six months and the two-cycle stopping advice
+are judgments, and the guide says so.
+
+**To change:** today a list larger than the size is trimmed once and the contacts
+beyond it are removed from the list, with only their count kept
+(`service/campaigns.py`, `plan_cycle`). They are kept as the waiting slices from
+plan 15.4, before the first real mailing, so that the first real list is never
+trimmed away. The rest and the turn-taking are plan 11.1 and stage 17.
 
 ## 13. Export
 

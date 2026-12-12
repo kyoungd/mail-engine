@@ -110,7 +110,18 @@ no. The verdict is "too soon to tell".
 
 The test is shown to the owner in those words. No statistics appear on the page.
 
+### When the mailing cannot be measured
+
+A campaign with no page and no offer code (PRD FR-6) has nothing that links a response
+to a card. Its readout does not give yes, no, or too soon. It says, in these words:
+"this mailing cannot be measured; the only figure is your own count of new customers."
+The owner's count is shown and marked as theirs.
+
 ### When two cards are compared
+
+**Not in the first version** (decided 2026-12-12). At a few hundred cards a comparison
+halves a sample that is already too small. What follows is kept as the design for when
+it is wanted.
 
 This is the one place a real calculation is needed. Code runs one standard test and
 shows one of three phrases:
@@ -137,9 +148,12 @@ The guide writes the readout around the verdict, in plain words:
 
 ## 7. Keep
 
-Both reports are pages kept in the campaign's folder (FR-10), and the campaign's
-current-state file gains the verdict and the recommendation. The guide tells the owner
-in the conversation when a report is ready. Nothing is emailed in the first version.
+Both reports are pages kept in the campaign's folder (FR-10), and the verdict and the
+recommendation are written to the campaign's log, from which the guide's brief is
+assembled. The guide tells the owner in the conversation when a report is ready, and
+emails a short note with a link (PRD FR-11, decided 2026-12-12). The same note asks
+for the owner's counts. The email is built before the second mailing is due; the first
+mailing's report is announced in the conversation only.
 
 A readout is not rewritten later. If a late customer changes the picture, the next
 readout says so.
@@ -155,6 +169,22 @@ the earlier ones for the same question, runs the same test on the total, and say
 
 One chart: the running total across mailings.
 
+### After each cycle: the running break-even
+
+Contacts come round again for years (`list-flow.md`, step 12), so the advice to stop
+rests on the running total and not on one cycle. After each cycle code states two
+figures for the list: what it has cost so far, and what the customers won from it are
+worth, by the owner's count. The guide then advises, in this order:
+
+1. While the total is at or above break-even: mail the list again when its turn comes.
+2. The first time a full cycle leaves the total below break-even: change the offer or
+   the card before blaming the list.
+3. When the total has stayed below break-even for two full cycles: stop mailing this
+   list.
+
+The two-cycle figure is a judgment, not a published number, and the guide says so. The
+owner decides. Code sets no cap and refuses nothing here. Decided 2026-12-12.
+
 ---
 
 ## What exists and what is new
@@ -167,7 +197,7 @@ One chart: the running total across mailings.
 | 4 Ask | A notes field on a contact | The guide's two questions; the answers kept with the date |
 | 5 Read | — | The verdict; the one-more-or-one-fewer test; the comparison test |
 | 6 Explain | Questions answered by hand, on request | The written readout |
-| 7 Keep | — | The campaign folder; the current-state file |
+| 7 Keep | — | The campaign folder; the verdict and the recommendation in the campaign's log |
 | 8 Add up | — | The running total across mailings |
 
 ## Open questions
@@ -175,8 +205,9 @@ One chart: the running total across mailings.
 1. **Which test compares two cards,** and where the lines fall between "ahead",
    "leaning", and "cannot tell yet". To be chosen and written down before it is built,
    so the lines are not drawn after seeing a result.
-2. **"How many more cards before the question can be answered."** The PRD promises the
-   owner this. A simple, honest way to work it out is not yet decided.
+2. **"How many more cards before the question can be answered."** The PRD no longer
+   promises the owner this (2026-12-12); it promises how many cards so far and what
+   can and cannot be said. A simple, honest way to work out the rest is not decided.
 3. **Is four weeks the right reading date?** Unmeasured (step 1). The last mailing of a
    cycle is read at eight weeks, since `list-flow.md` has responses arriving for six to
    eight (settled in `use-cases.md`, 2026-12-10).
@@ -185,7 +216,8 @@ One chart: the running total across mailings.
 5. **What a customer is worth.** The fit check asks for one figure. A business whose
    customers return for years may want a larger one, and the answer changes the verdict.
 6. **The owner who never reports their counts.** A call-only campaign then has no
-   result at all. How often the guide asks, and what it says after no answer, is
-   undecided.
+   result at all. Settled 2026-12-12: the guide asks once in the note for each report
+   and again at the next reading date. With no answer the report says the owner's
+   counts are missing; with no offer code it says the mailing cannot be measured.
 7. **Where the charts are drawn.** On the page by the browser, or as an image kept with
    the report.

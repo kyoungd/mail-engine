@@ -469,6 +469,74 @@ guard refuses to run there.
   printer key in the campaign checkout's `.env`; `users_cli add`; then the address
   check and the mailing, each the operator's own paid act.
 
+**Committed and pushed:** `ec8a60f` (2026-12-11). The campaign checkout is still at
+`e24344c` and needs a `git pull` before it is used.
+
+**The domain (2026-12-11): the operator named `agenticbun.com`. Nothing is set.**
+- A lookup that day returned NXDOMAIN from the `.com` registry: the name is not
+  registered, not yet delegated, or spelled differently. `LANDING_DOMAIN` is still
+  `pages.example` in both checkouts, and `decisions.md` does not name the domain.
+- When it resolves: `LANDING_DOMAIN=agenticbun.com`, so a page is
+  `https://<page-name>.agenticbun.com/<code>`; a wildcard record and certificate to
+  the public application (port 8012 in the campaign checkout); one name for the
+  private application (`app.agenticbun.com` suggested, not decided) as `PRIVATE_HOST`
+  there, routed ahead of the wildcard. `PRIVATE_HOST` here stays `127.0.0.1`.
+- **A gap found: no page name is reserved.** `claim_page_name` accepts `app` or
+  `www`, which would clash with the private host's name. Wants a reserved-names
+  check, test first, before the real campaign. Not built.
+
+**To review on 2026-12-13 (open questions for the operator):**
+1. Is `agenticbun.com` the exact spelling, and is it registered?
+2. The private application's host name.
+3. Who runs the nightly in the campaign checkout (unanswered on 2026-12-11).
+4. The reserved page names: build it?
+5. `tests/guard.py` still allows `mailengine_dev`: remove it from the list?
+6. From the real first day (stage 8): the guide misnames the address-check buttons,
+   and it loaded a card without the spoken review when told "get it ready".
+
+**Outside the build, 2026-12-12 (a Claude Code health check):**
+- `marketing/CLAUDE.md` was trimmed: the commands block is one line pointing at
+  `make help`, the directory tree is gone, and the integration-tier rules moved to
+  `tests/integration/CLAUDE.md` (new, untracked, not committed). The original is
+  beside it as `marketing/CLAUDE.md.before-doctor-2026-12-12`; `marketing/` is not a
+  git repository.
+- `.claude/settings.local.json` here lost a stale `enabledMcpjsonServers` key.
+
+**The design review, 2026-12-12 (documents only; no code, database or branch changed):**
+- The operator reviewed the whole design. The decisions are in `decisions.md` under
+  that date; `PRD.md` is rewritten; the five flow documents, `use-cases.md`,
+  `database-plan.md` and `dress-rehearsal.md` are revised; the added work and its order are in
+  `implementation-plan.md` §10.
+- The largest changes: the product is a marketing agent sold as a service; **nothing
+  is shared between customers** (one database, every row carrying its customer); one
+  tool, with the old data not migrated and only the do-not-contact requests carried
+  over; contacts are kept and come round again in slices; a card that cannot be traced
+  is advice, not a refusal; comparisons, tracked numbers and video are out of the
+  first version.
+- **The plan, same day:** `implementation-plan.md` §10 is stages 12 to 18 with
+  sub-steps, tiers, tests and draft SQL, and §1 to §9 are brought into line. Build
+  order: 12 customers kept apart (migration 0020) → 13 three fixes → 14 the log, the
+  guide's cost, the approved audience (0021 to 0023) → 15 the six rules, the offer
+  code as advice, the owner's do-not-mail button, slices kept (0024) → **9.3 the real
+  mailing** → 10 the reports (0025) and 16 the emails, the brief, neutral turns (0026)
+  → 11 with 17 the next slice, the rest, the refresh → 18 the calling program
+  retired and the old data removed (0027).
+- **Compared with the design by an independent reader,** about forty disagreements,
+  all settled; the judgment calls are listed at the end of the 2026-12-12 entry in
+  `decisions.md` for the operator to overturn.
+- **Read in the databases (read-only):** `mailengine_campaign` holds one seed contact
+  and nothing else; `mailengine_chatbox_dev` holds leftovers from stages 1 to 8 (177
+  contacts, 4 businesses) that cannot be given to one business, so the plan assumes it
+  is dropped and made again, on the operator's word (12.0).
+- **Not edited on purpose:** `card-design-rules.md` and `page-design-rules.md`. The
+  designer and page builder read them at run time; they change with step 15.2.
+- **Next act: stage 12,** which is 🔴: its plan with exact SQL (a draft is in 12.2) is
+  shown to the operator before 12.2 is started. The open questions are in §10.2.
+- Of the six questions listed above for 2026-12-13, the review settled number 4 (the
+  reserved page names: build it, step 13.2). The other five are still open.
+- Nothing destructive was done. The old databases and `contact-engine` stay until
+  after the first real mailing (stage 18).
+
 **Next:** the domain, the host and `SMTP_*`. **Owed by the operator:**
 - **`mailengine_dev` after its rebuild** (see the incident above): reload DNC and
   partners there if contact-engine work needs them. `tests/guard.py` still allows a

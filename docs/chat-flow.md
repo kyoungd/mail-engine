@@ -9,6 +9,15 @@ met. The work the guide does inside the conversation is in the other flows:
 approval by a button; Anthropic's models first, with other AI providers added later;
 sign-in by an emailed link.
 
+**Revised 2026-12-12** after the operator's design review (`decisions.md`, that date).
+"The guide" in this document is the marketing agent of the PRD: an independent
+contractor the owner talks to, who advises, does the work, and asks for a sign-off.
+What changed here: everything is started in the conversation and a message box appears
+for exactly three things (§3); the guide's brief is assembled by code (§1); the stored
+conversation is in a shape of our own (§6); a model failure is said in the
+conversation (§5); the guide emails when something is waiting (§4). Parts marked
+*to build* are decided and not yet in the code.
+
 ---
 
 ## The page
@@ -61,7 +70,8 @@ Each campaign has one conversation, and the owner returns to it.
 | Day 1 | The owner starts a campaign. The fit check, the hypothesis, the list, and the card are worked out. |
 | Day 3 | The owner comes back, sees everything said before, and approves the mailing. |
 | Week 4 | The guide reports what happened and proposes the second mailing. |
-| Week 12 | The readout. |
+| Week 8 | The third mailing. |
+| Week 16 | The readout of the cycle, eight weeks after the third mailing. |
 
 A second question, such as a different offer from the same business, is a second
 campaign with its own conversation.
@@ -79,14 +89,32 @@ These are different.
 
 - **The owner always sees the whole conversation.**
 - **The guide is not handed months of conversation at every visit.** That would be slow
-  and costly. It keeps a short current-state file for the campaign (FR-10): the
-  question, what was decided, what is waiting, and the next step. It reads that file
-  first and updates it last.
+  and costly. It is handed a short brief for the campaign (FR-10): the question, what
+  was decided, what is approved, what is waiting, and the next step.
+- **Code writes the facts in the brief; the guide writes only its notes.** *(decided
+  2026-12-12; to build before the second mailing)* The facts are assembled from the
+  campaign's log of actions and approvals and from the database, so they cannot be
+  misremembered. The guide adds a short notes section at the end of a sitting, and
+  every earlier version of the notes is kept. This also keeps the brief short. Today
+  the model rewrites the whole file at the close of a sitting, unchecked, and earlier
+  versions are lost (`guide/loop.py`, `close_sitting`).
 - **A sitting is one model conversation.** Within a sitting the model's own record of
   its turns is kept and sent back unchanged, as the provider requires. A sitting ends
-  when the owner says they are done, or after some hours idle; the current-state file
-  is then written, at the latest when the owner next returns. A new sitting starts
-  from that file.
+  when the owner says they are done, or after some hours idle; the notes are then
+  written, at the latest when the owner next returns. A new sitting starts from the
+  brief.
+
+### The log of actions and approvals  *(decided 2026-12-12; to build before the first real mailing)*
+
+One append-only record for each campaign, written by code and by nothing else. A row
+is added each time the guide runs a function and each time the owner presses a button:
+who, what, when, and for an approval the fingerprint of the exact mailing and its
+price. An overrule of the guide's advice is a row. Neither the guide nor a page can
+change a row. It is kept simple: one table, no second log, and no page to browse it
+until one is wanted.
+
+It sits beside the two records that already exist: the conversation as the owner saw
+it, and the system's ordinary error and warning messages.
 
 ### What carries from one campaign to the next
 
@@ -106,7 +134,9 @@ pay and the owner stops there, the draft is kept with that advice in it.
 ### What is kept
 
 For each campaign: the conversation as the owner saw it and, beside each turn, the
-model's own record of it; the current-state file; and everything the guide made. For the business: its own file.
+model's own record of it; the log of actions and approvals; the brief and the guide's
+notes (which replace the model-written current-state file, plan 16.2); and everything
+the guide made. For the business: its own file.
 
 ## 2. What the guide can do
 
@@ -120,6 +150,30 @@ Every action the guide can take is a service function, of one of three kinds.
 
 Which kind a function is, is fixed in code. The guide cannot reclassify one.
 
+**Everything is started in the conversation** *(decided 2026-12-12)*. The owner does
+not go to a page to build a list, a card, or a landing page; they ask the guide. The
+pages show what the guide made and carry the sign-off.
+
+**Six rules about the order of steps are checked by code** *(decided 2026-12-12; to
+build before the first real mailing)*, so that they hold when the guide slips. On the
+first real day the guide loaded a card without the spoken review. A function refuses
+when its rule is not met:
+
+1. No card work before the fit check is recorded, with its warning if the owner went
+   past one.
+2. No list is fetched before the owner has agreed the kind of business, the area, and
+   the monthly amount.
+3. No approval is asked for before the proof of that exact card was shown.
+4. No approval is asked for before the address check was either done or declined.
+5. No approval is asked for before it is decided how readers respond: a page, an offer
+   code, or the owner's recorded choice to have neither.
+6. Every mailing includes a card to the owner's own address.
+
+Each is checked from the campaign's log and the database. Today code holds one such
+rule: a campaign cannot be activated without a question, a response mode, and a
+customer worth (`service/campaigns.py`, `_require_ready`). Everything else about the
+order of steps, and all tone and advice, stays in the guide's instructions.
+
 The designer and the page builder are called the same way as any other function. Each
 has its own instructions (`card-design-rules.md`, `page-design-rules.md`) and returns
 its work and its reasoning to the guide.
@@ -131,9 +185,32 @@ the exact audience, the artwork, and the cost, with a button.
 
 - **The owner approves by pressing the button, not by typing "yes".** The guide has no
   way to press it.
+- **A message box appears for exactly three things** *(decided 2026-12-12)*: a paid
+  address check, approving a mailing, and changing a do-not-contact mark. Anything
+  that costs money gets one. Nothing else does: agreeing the list, the card, and the
+  page is settled in conversation, and an overruled piece of advice (such as a card
+  that cannot be traced) is recorded in the log with no box. Sending an approved
+  mailing on its date is the operator's act, by the existing drop button (plan C1);
+  the owner's sign-off is the approval.
 - **Code checks that what is sent is what was shown.** If the audience or the artwork
   changed after the approval was shown, the approval is refused and shown again. The
   existing approval screen already works this way.
+- **What is approved is what prints** *(decided 2026-12-12; to build before the first
+  real mailing)*. Today the print step works the audience out again and accepts a
+  difference of up to 10% from the approved count, in either direction
+  (`service/execution.py`, `DRIFT_TOLERANCE`), and the price is not part of the
+  fingerprint. The rule becomes: between approval and printing people may only leave
+  the audience (a new do-not-contact mark, an address found undeliverable); nobody is
+  added; and the price for each card is part of what is approved, so a changed price
+  asks for a fresh approval. The price shown is the printer's and the address check's
+  actual charge.
+- **Recording a request not to be mailed** has no function offered to the guide
+  today. It is to be built before the first real mailing (plan 15.3): the guide can
+  ask, the pane shows the business and a button, and the owner presses it. A mark is
+  only ever added; nothing removes one.
+- **One thing is typed outside the conversation:** the address the owner's leads are
+  emailed to, a form field on the campaign page. The guide reads text it did not
+  write, so it must never be able to set where leads go.
 - **Why not a typed yes.** "Yes, but make the headline bigger first" must not send a
   mailing. And the guide reads things it did not write: a downloaded list, a web page
   it searched. Text inside those must never be able to approve anything.
@@ -144,12 +221,18 @@ Fetching a list or waiting for the printer's proof can take minutes. These run a
 from the conversation. The guide says the job has started; the owner can keep talking
 or leave; the result is there when they come back, and the guide picks it up.
 
+**The guide reaches out** *(decided 2026-12-12; to build before the second mailing)*.
+A campaign runs for months, and the second mailing is due four weeks after the first.
+When a sign-off is waiting or a report is ready, the guide emails the owner a short
+note with a link, using the email sender the system already has. The note about a
+report asks for the owner's counts. Nothing else is sent.
+
 ## 5. When something goes wrong
 
 | What happens | What the owner sees |
 |---|---|
 | A function refuses (a card the checker refuses, a list that is resting) | The guide says what was refused and why, in plain words |
-| The model cannot be reached | The conversation says so. Everything already made is still there; nothing is lost and nothing was sent. |
+| The model cannot be reached, declines, or is cut off | The conversation says so. Everything already made is still there; nothing is lost and nothing was sent. A sign-off that is already showing can still be pressed, because the buttons do not need the model. *To build before the first real mailing:* today only a refusal by a function reaches the owner; a model failure breaks the reply with no message (`web/api.py`, `ui_say`). |
 | The guide is unsure what the owner meant | It asks. It does not guess at anything of the third kind. |
 
 ## 6. The model behind the guide  *(decided)*
@@ -159,12 +242,23 @@ or leave; the result is there when they come back, and the guide picks it up.
 - **The model sits behind one interface of our own.** The conversation loop, the
   functions, and the approval do not know which provider is answering. Adding a
   provider means writing one more adapter, not changing the loop.
-- **The loop runs on our server.** The guide needs the shared database, the shared
-  files (SR-1), and an approval that code controls. A provider's hosted agent service
+- **The loop runs on our server.** The guide needs the database, the campaign's
+  files, and an approval that code controls. A provider's hosted agent service
   would run the loop elsewhere and charge for the time on top of use; it is not used.
 - **The interface is kept small:** send the conversation and the list of functions; get
   back words as they are written, and requests to call a function. What only one
   provider offers stays inside that provider's adapter.
+- **The stored conversation is in a shape of our own** *(decided 2026-12-12; to build
+  before the second mailing)*. The operator's rule: no lock-in, and a neutral shape
+  costs little to design now. Each turn is stored as words, a request to call a
+  function, or a function's result. The provider's original is kept beside it only so
+  that a sitting can continue with the same provider. Any provider can then take up
+  any campaign at its next sitting. Today each guide turn is stored in the provider's
+  own shape (`campaign_messages.blocks`), and one tool setting exists only for an
+  Anthropic limit. Only the Anthropic adapter is tested to begin with.
+- **What the guide costs is saved** *(decided 2026-12-12; to build before the first
+  real mailing)*: the usage of every turn, totalled for each campaign, visible to the
+  operator. Today it is counted and sent to the browser and not kept.
 - **The same interface serves all three roles:** the guide, the designer, and the page
   builder.
 - **The first adapter** uses Anthropic's own library, with one model for all three
@@ -187,9 +281,17 @@ email address and a link sent to it. There is no password.**
 3. The link works once and for a short time. Opening it signs that browser in.
 4. The browser stays signed in for a set period, and the owner can sign out.
 
-In the first phase the only addresses allowed in are the operator's. Nobody can sign
-themselves up. Accounts for other owners, and keeping one owner's campaigns apart from
-another's, belong to the third phase (PRD §10).
+Through the first two phases the only addresses allowed in are the operator's. Nobody
+can sign themselves up, and the owner of the second business is shown proofs and
+reports through the operator. Accounts for other owners belong to the third phase (PRD
+§11).
+
+**Keeping one customer's data apart from another's is not a third-phase item**
+*(decided 2026-12-12)*. The data is separated before the first real mailing (PRD
+SR-1). What waits for the third phase is tying a signed-in person to their own
+business: today a user has an id and an email and no link to a business, so any
+signed-in user can open any campaign. That is safe only while the operator is the one
+person who signs in.
 
 The link is sent by the email sender the system already has. If email cannot be sent,
 nobody can sign in; a browser already signed in keeps working.
@@ -204,7 +306,7 @@ The public landing pages are not behind the login and answer on a different doma
 | Part | Exists today | New |
 |---|---|---|
 | The page | Separate pages for lists, cards, mailings, approvals | The conversation; the pane beside it; the strip |
-| One conversation per campaign | — | The campaign; its folder; its current-state file; the kept conversation; the business's file; drafts |
+| One conversation per campaign | — | The campaign; its folder; its current-state file (to be replaced by the brief and the log); the kept conversation; the business's file; drafts |
 | What the guide can do | The service functions, each already the only way to do its job | The three kinds, fixed in code; the functions offered to the guide |
 | Approval | The approval screen and its check that nothing changed since it was shown | The approval inside the pane; the guide's request for one |
 | Long jobs | Jobs run by hand or on a schedule | Jobs started from the conversation, and their results picked up |
@@ -226,15 +328,19 @@ The public landing pages are not behind the login and answer on a different doma
 ## Open questions
 
 1. **What a conversation costs.** Unmeasured. The first campaign is the measurement.
-2. **How much of an old conversation the guide is given** beyond the current-state
-   file: none, the last sitting, or a summary.
-3. **What the owner can do without the guide.** If the model cannot be reached, can an
-   approval that is already showing still be pressed? Probably yes; undecided.
-4. **Two sittings at once** on one campaign, in two browser tabs.
-5. **Searching the web** for list sources (FR-3): through the provider's own search or
-   our own. It decides how much of that feature moves when a provider is added.
+2. **How much of an old conversation the guide is given.** Settled 2026-12-12: the
+   brief assembled by code and the guide's short notes; no earlier sitting.
+3. **What the owner can do without the guide.** Settled 2026-12-12: a sign-off that is
+   already showing can still be pressed. Nothing else is done without the guide,
+   because everything is started in the conversation.
+4. **Two sittings at once** on one campaign, in two browser tabs. Handled: one turn at
+   a time for each campaign, and a second is told the guide is busy. Still to fix: the
+   "done for today" button closes a sitting without taking that lock, so it can race a
+   turn in progress (to build before the first real mailing).
+5. **Searching the web** for list sources. No longer planned: the PRD's FR-3 adds
+   sources one at a time (2026-12-12).
 6. **What the guide says about itself** when asked which AI it is.
-7. **How long a sign-in link works, and how long a browser stays signed in.** Not
-   chosen.
+7. **How long a sign-in link works, and how long a browser stays signed in.** Settled
+   when sign-in was built (plan 7.2): 15 minutes, and 30 days.
 8. **Where the secret for the provider is kept.** With the other secrets, outside every
    repository; the name of the setting is to be chosen.

@@ -1,22 +1,26 @@
-# PRD — Direct Marketing chatbox
+# PRD — the marketing agent for small companies
 
-*An AI guide that takes a business owner through a direct mail campaign the disciplined
-way, and does the work at each step.*
+*An AI agent that runs a small company's direct mail the way a careful contractor
+would: it advises, does the work at each step, and asks for a sign-off before anything
+is spent.*
+
+*Rewritten 2026-12-12 after the operator's design review. The decisions and their
+reasons are in `decisions.md` under that date. Where a flow document disagrees with
+this one, this one is right.*
 
 ---
 
 ## 1. Problem
 
 Direct mail works. Whether it works for one particular business is a different question,
-and most small businesses never find out. They send a mailing with no question behind
-it, get a handful of responses or none, and cannot say what that means. They were
-shooting from the hip.
+and most small businesses never find out.
 
-The people who do this well follow a discipline: a mailing is sent to answer a question,
-one thing is changed at a time, and the result is read against what was expected. That
-discipline lives in the heads of people with a direct marketing background. A business
-owner without that background gets a dashboard instead: many screens, many numbers, and
-no one to say what to do next or what the numbers mean.
+Direct mail has many dos and don'ts. The people who know them have a direct marketing
+background, and their help costs money: a company spending $1,000 a month on mail
+cannot pay $500 a month for a consultant. So the owner does it alone. An owner who
+knows direct marketing does fine. One who does not wastes money on mistakes that were
+avoidable: a list that was never cleaned, a card with no clear offer, one mailing and
+then silence, no way to tell whether anything came of it.
 
 Getting a mailing list is a large part of the work and, bought from a list vendor, a
 large part of the cost. For most small businesses it should not be: much of the data is
@@ -24,273 +28,401 @@ public, and what made it costly was the work of finding and organizing it.
 
 ## 2. Product thesis
 
-**Every mailing answers a question.** The product is a guide, not a dashboard. It talks
-with the owner, brings the best practice with it, and does each step itself:
+**The product is a marketing agent, not a dashboard.** It works as an independent
+contractor does for a client: the owner talks to it, it advises, it does the job, and
+it asks the owner to sign off before anything is launched.
 
 ```
-The owner says what they want to learn or sell
+The owner says what they sell and who they want to reach
         │
         ▼
-The guide turns it into a hypothesis, a list, a card, and a mailing
+The agent advises, builds the list, designs the card and the page, and proposes a mailing
         │
         ▼
-The guide reads the result against the hypothesis and says what was learned
+The owner signs off; the agent sends it, reports what happened, and advises what to do next
 ```
 
-The owner does not need to know direct marketing. They need to know their business. The
-guide supplies the method, asks the questions an experienced marketer would ask, and
-explains each step in plain words.
+Three things follow from that.
 
-The guide drives the marketing effort, with the owner's permission at each step that
-matters. An owner who knows marketing gets more out of it; most small businesses do not
-need to, because what they are doing is not complicated. It needs to be done properly.
+- **Avoiding the mistakes comes first.** A small company is not looking for a marketing
+  genius who can win another tenth of a percent. It wants not to waste its money. The
+  agent carries the known dos and don'ts, and code holds the ones that cost money when
+  skipped (§6).
+- **The owner drives.** The agent's advice is strong, and stronger for a worse idea.
+  The decision is the owner's: it is their money. Only what cannot be printed is
+  refused.
+- **Learning is slow and small, and still worth having.** $1,000 a month does not buy
+  many answers. The agent says so at the start, keeps one plain question open across
+  mailings, and reads it again as the numbers add up.
 
-The promise is better odds, not a result. There are no guarantees in marketing; a
-disciplined mailing is more likely to find paying customers than an undisciplined one,
-and the guide says so in those words.
+The promise is better odds, not a result. There are no guarantees in marketing, and the
+agent says so in those words.
 
 ## 3. Who it is for
 
-A person who owns a business and has no direct marketing background. They have little
-time, will not learn a tool, and do not have a list of their own.
+A person who owns a small business and has no direct marketing background. They have
+little time, will not learn a tool, and do not have a list of their own.
 
-The first user is the operator, for their own business. Other owners come later (§10).
+**The first version serves owners who sell to other businesses.** Every list source
+planned lists businesses. An owner who mails households needs other sources, which are
+not in the first version.
+
+The product is software as a service: many customers, each kept apart from every other
+(§8). The first two customers are businesses the operator is involved in: the
+operator's own, and one whose owner is someone else (§11).
 
 ## 4. Goals
 
-1. **No mailing without a hypothesis.** Before anything is designed, the guide and the
-   owner agree, in one sentence, what this mailing is meant to find out and what result
-   would count as yes or no.
-2. **The owner is never left with a number they do not understand.** Every result comes
-   with what it means and what to do next. "This mailing was too small to tell" is an
-   allowed answer and is said plainly.
-3. **The work is done for them.** Finding the list, cleaning it, designing the card,
-   printing, mailing, and building the landing page are done by the guide. The owner
+1. **The known mistakes are not made.** The fit check, a clean list, a proof at true
+   size, a card to the owner's own address, a series of mailings and not one, a rest
+   between cycles.
+2. **The work is done for them.** Finding the list, cleaning it, designing the card,
+   printing, mailing, and building the landing page are done by the agent. The owner
    decides and approves.
-4. **Nothing is spent without the owner's yes.** The owner sees the exact audience,
-   artwork, and cost, and approves that exact mailing.
-5. **Each campaign teaches the next.** What was tried and what was learned is kept, so
-   the next mailing builds on it and the same question is not paid for twice.
-6. **Inexpensive to run.** No subscription to use the tools. Cost follows what is mailed.
+3. **Nothing is spent without the owner's sign-off.** The owner sees the exact
+   audience, artwork, and cost, and approves that exact mailing.
+4. **The owner is never left with a number they do not understand.** Every result
+   comes with what it means and what to do next. "Too soon to tell" and "this cannot be
+   measured" are allowed answers and are said plainly.
+5. **Each campaign teaches the next,** slowly. What was tried and what came of it is
+   kept, so the same question is not paid for twice.
+6. **Each customer's data is theirs alone.** Nothing of one customer's is visible to,
+   or shared with, another.
+7. **Inexpensive to run.** No subscription to use the tools. Cost follows what is
+   mailed. The agent itself must cost far less than the consultant it replaces, and
+   what it costs is measured.
 
 ## 5. Non-goals
 
-- **Not a dashboard.** Pages exist to show the owner something the guide is talking
-  about: a proof, a list sample, a report. They are not a place to go and work things
-  out alone.
-- **Not a strategy service.** The guide brings method and asks good questions. The
+- **Not a dashboard.** Pages exist to show the owner something the agent is talking
+  about: a proof, a list sample, a report. Everything is started in the conversation.
+- **Not a strategy service.** The agent brings method and asks good questions. The
   owner's offer, price, and business judgment stay theirs.
-- **Not a list vendor.** A list is built for an owner's own campaign, not sold as a
-  product. It is the owner's, and they can take it with them (FR-10).
+- **Not a list vendor.** A list is built for one customer's own campaigns and belongs
+  to that customer. It is never sold, pooled, or shown to another customer.
 - **Not email, SMS, or calling.** Mail out; web and phone responses back.
-- **Nothing fancy.** The basics, done properly, before anything else.
+- **Not an optimizer.** No two-card comparisons in the first version. At this scale a
+  comparison halves a sample that is already too small.
+- **Nothing fancy.** The basics, done properly, before anything else. No video on a
+  page and no tracked phone numbers in the first version.
 
-## 6. The discipline the guide enforces
+## 6. The mistakes the agent prevents
 
-These are the practices the guide carries so the owner does not have to.
+These are the practices the agent carries so the owner does not have to.
 
-| Practice | What the guide does |
+| Practice | What the agent does |
 |---|---|
 | A fit check before any money | Works out whether mail can pay for this business and this offer, and says so before a card is designed. |
-| A hypothesis first | Writes the question this mailing answers and the result expected, before any design. |
-| One change at a time | When two cards are compared, they differ in one thing, and the guide names it. |
-| Enough to tell | Says, before sending, whether the mailing is large enough to answer the question. |
-| Decide in advance | Records what result would mean yes, no, or cannot tell, before the cards go out. |
-| Honest evidence | Notes which choices rest on evidence and which are a bet. |
+| One plain question | Writes down what this campaign is meant to find out: does mail bring this business customers at a cost it can live with? |
+| Decide in advance | Records what would count as yes and as no, before the cards go out. |
+| A clean list | One business, one contact; duplicates, closed businesses, and anyone who asked not to be contacted are left out. |
+| Check, then send | Recommends the post office's address check, and says what skipping it is likely to waste. |
+| See it before it prints | Shows a proof at true size. |
 | See what arrived | Mails a card to the owner's own address, so they see what was delivered and when. |
-| Read the result against the question | The report grades the mailing against its hypothesis, not against a pile of metrics. |
-| Carry the lesson forward | Each campaign's record states what was learned and what to try next. |
+| A series, not one card | Mails a list three times, four weeks apart. |
+| A rest, not forever | Rests a list after its cycle, and brings it round again later (FR-7). |
+| A response that can be counted | Recommends a page or an offer code on every card, and says what is lost without one. |
+| Read the result against the question | The report answers the campaign's question; it is not a pile of metrics. |
+| Stop when it does not pay | States the running cost against what the customers won are worth, and advises when to change the offer or stop. |
+
+### What code holds, and what the agent's instructions hold
+
+Six of these are checked by code, so that they hold even when the agent slips. A
+function refuses when its rule is not met.
+
+1. No card work before the fit check is recorded, with its warning if the owner went
+   past one.
+2. No list is fetched before the owner has agreed the kind of business, the area, and
+   the monthly amount.
+3. No approval is asked for before the proof of that exact card was shown.
+4. No approval is asked for before the address check was either done or declined by
+   the owner.
+5. No approval is asked for before it is decided how readers respond: a page, an offer
+   code, or the owner's recorded choice to have neither.
+6. Every mailing includes a card to the owner's own address.
+
+Everything else, including tone and advice, is in the agent's instructions. Where a
+rule turns on something the owner said, code checks what was shown to the owner and
+what was recorded, since it does not read the conversation; that the agent asks and
+waits for the answer is in its instructions.
 
 ### What a small mailing can and cannot tell
 
-This is said to the owner at the start, the good and the bad. It is not hidden.
+This is said to the owner at the start, the good and the bad.
 
 - **It takes large numbers to read a result.** A few hundred cards bring a handful of
-  responses. That is not enough to tell one card from another: telling a card that
-  draws 1 response in 100 from one that draws 2 in 100 takes roughly 2,300 cards for
-  each version.
+  responses. Telling a card that draws 1 response in 100 from one that draws 2 in 100
+  takes roughly 2,300 cards for each version, which is why comparisons are left out.
 - **A small mailing can answer the coarse question:** does mail bring this business
   customers at a cost it can live with?
-- **Numbers add up over time.** 300 cards a month is 3,600 in a year. The guide keeps
-  one question open across mailings and reads it again as the count grows, and the
-  owner adjusts along the way. A comparison is run inside each month's mailing, both
-  versions going out together, so the season does not decide the answer.
-- **Slow is also a reason to spend carefully.** Because an answer takes months, the
-  owner sets a steady amount per month and the guide keeps to it: a list larger than
-  that amount is trimmed once, so every mailing of a cycle goes to the same businesses.
-  Nothing is gained by spending fast.
-- **The guide says where the owner stands:** how many cards so far, how many more
-  before the question can be answered, and what can be said in the meantime.
+- **Numbers add up over time.** 300 cards a month is 3,600 in a year. The agent keeps
+  the question open across mailings and reads it again as the count grows.
+- **Slow is also a reason to spend carefully.** The owner sets a steady amount per
+  month and the agent keeps to it.
+- **The agent says where the owner stands:** how many cards so far, what can be said
+  now, and what cannot be said yet.
 
 ## 7. Functional requirements
 
-**FR-1 The conversation.** A chat page is the way in. The guide leads: it asks what the
-owner wants, proposes the next step, does it, and shows the result. Everything the guide
-makes is visible on a page beside the conversation.
+**FR-1 The conversation.** A chat page is the way in, and everything is started there.
+The agent leads: it asks what the owner wants, proposes the next step, does it, and
+shows the result. Everything the agent makes is visible beside the conversation.
 
-**FR-2 The hypothesis.** A campaign cannot move to design until it has a hypothesis: the
-question, the expected result, and what each outcome would mean. The guide drafts it
-from what the owner says; the owner agrees or changes it.
-
-Before the hypothesis comes the fit check, in two parts that the guide keeps apart:
+**FR-2 The fit check and the question.** Before any design, in two parts that the
+agent keeps apart:
 
 - *The arithmetic.* From what a customer is worth to the business and what a card
-  costs, the guide works out how many cards may be spent to win one customer, and
+  costs, the agent works out how many cards may be spent to win one customer, and
   whether that is a response a mailing can plausibly reach. This is a calculation, and
-  the guide states it as one.
-- *The offer.* The guide says whether the offer is clear, specific, and worth acting
-  on, and where it looks weak. This is a judgment, and the guide states it as one.
+  the agent states it as one.
+- *The offer.* The agent says whether the offer is clear, specific, and worth acting
+  on, and where it looks weak. This is a judgment, and the agent states it as one.
 
-If the arithmetic does not work, the guide says so and recommends against mailing. The
+If the arithmetic does not work, the agent says so and recommends against mailing. The
 owner may still go ahead; the warning is kept in the campaign record.
 
-**FR-3 The list.** The guide builds the audience from public data, so the owner does
-not buy a list or bring one. Before anything is fetched, the guide makes sure the
-questions an owner tends to forget are answered: what kind of business, where, how many
-or what monthly budget, who to leave out, and whether addresses are to be checked. It
-shows which categories it chose, a sample, and the count, and fetches only when the
-owner agrees.
+The campaign's question is the plain one in §6 unless the owner wants another. What
+counts as yes and as no comes from the fit check's two figures.
+
+**FR-3 The list.** The agent builds the audience from public data, so the owner does
+not buy a list or bring one. Before anything is fetched, the agent makes sure the
+questions an owner tends to forget are answered: what kind of business, where, what
+monthly amount, who to leave out, and whether addresses are to be checked. It shows
+which categories it chose, a sample, and the count, and fetches only when the owner
+agrees.
 
 Sources are added one at a time. The first is the open nationwide directory of
-businesses, fetched as a filtered slice, not as a whole. Public records such as state
-licence lists follow, each added when it is wanted. What has been fetched is remembered
-with its date, so the same data is not fetched twice. The guide can also search the web
-for public sources; search results are kept for 7 days. It reports each source's terms
-of use, and the owner decides whether to use it.
+businesses, fetched as a filtered slice. What has been fetched for a customer is
+remembered with its date, so the same data is not fetched twice for that customer. It
+reports each source's terms of use, and the owner decides whether to use it.
 
-These sources list businesses. An owner who mails households needs other sources, which
-are not in the first version.
+**FR-4 Cleaning the list.** One business, one contact, within one customer's data.
+Duplicates are removed. A record that is malformed, marked closed, or a duplicate is
+set aside with its reason, so the owner sees why the count fell. Addresses are checked
+with the post office before mailing: that is the agent's recommendation and the
+default. An owner who prefers to just mail can decline it.
 
-**FR-4 Cleaning the list.** One business, one contact. Duplicates are removed. Anyone
-marked do not contact is never mailed, and that mark survives deletion of the contact.
-A record that is malformed, marked closed, or a duplicate is set aside with its reason,
-so the owner sees why the count fell. Addresses are checked with the post office before
-mailing. That is the guide's recommendation and the default: check, then send. The
-guide says what the check costs and what skipping it is likely to waste; an owner who
-still prefers to just mail can decline it.
+**Do not contact.** Anyone who asked a customer not to mail them is never mailed by
+that customer again. The mark belongs to the customer it was given to: declining one
+business's offers says nothing about another's. It survives deletion of the contact
+and a fresh fetch of the same list. It is honoured without exception and is never the
+agent's judgment (SR-3).
 
-**FR-5 The card.** The guide writes the offer and designs the card as a template: a
-front, a back, and a record of the hypothesis and what each choice rests on. The owner
-sees a proof at true size and asks for changes in words.
+**FR-5 The card.** The agent writes the offer and designs the card as a template: a
+front, a back, and a record of what each choice rests on. The owner sees a proof at
+true size and asks for changes in words.
 
-Design is led by the guide, not left to the owner. Marketing design is a known
-discipline, and the owner is not expected to know it. The guide proposes the card and
-says why it looks the way it does. When the owner asks for a change that would hurt the
-card, the guide says so plainly, gives the reason, and offers what it would do instead.
-The owner may still have it: it is their money, and the advice and their choice are
-kept in the campaign record. Only what cannot be printed or traced back to the card is
-refused. The steps are in `card-flow.md`; the rules are in `card-design-rules.md`.
+Design is led by the agent. When the owner asks for a change that would hurt the card,
+the agent says so plainly, gives the reason, and offers what it would do instead. The
+owner may still have it; the advice and their choice are kept in the campaign record.
+Only what cannot be printed is refused, with one standing exception that is not a
+matter of taste: the agent does not write what the business cannot stand behind (an
+invented review, a guarantee the owner has not agreed to, a claim about a
+competitor). The steps are in `card-flow.md`; the rules are in
+`card-design-rules.md`.
 
 **FR-6 The response.** The owner chooses how people respond: a landing page, a phone
-call, or both. A page is optional; some campaigns only ask the reader to call.
+call, or both.
 
-With a page, the guide builds one that matches the card and publishes it when the
-mailing is approved. Each business has one address of its own on a shared domain, and
+With a page, the agent builds one that matches the card. The page is frozen with the
+card when the mailing is approved, and it answers a card's code from the moment that
+card's mailing is sent. Each business has one address of its own on a shared domain, and
 every card carries its own code, in a QR code and a printed address, so a response
 points back to the exact card. The page asks for one thing: a call, or a short form
-that reaches the owner. It is a standard page that the guide fills, not one written
-from nothing, so the form and the record of each response work the same way on every
-page. Every page lets the reader ask not to be mailed again.
+that reaches the owner. It is a standard page that the agent fills. Every page lets
+the reader ask not to be mailed again.
 
-With a call only, each card version carries an offer code the caller is asked for, and
-the owner tells the guide how many callers gave it. That can say whether the mailing
-brought customers and can compare two cards; it cannot say who called, and the guide
-says so when the owner chooses it.
+Calls go to the owner's own phone number. A small business wants to build its own
+number, not send callers to another one, so there are no tracked phone numbers. To
+count calls, the agent recommends an offer code on the card that the caller is asked
+for, and asks the owner how many callers gave it. That count is the owner's own and is
+likely to be low; the report says so.
 
-A card that carries neither a code nor an offer code is not mailed. The steps are in
-`landing-flow.md`.
+**The offer code is advice, not a requirement.** An offer code usually goes with a
+discount and adds a little friction, and some owners will not want it. A card with no
+page and no offer code can still be mailed. The agent says once, before approval, what
+is lost: the campaign can never show whether mail paid, and the only figure will be
+the owner's own count of new customers. The owner's choice is recorded without a
+confirmation box. The steps are in `landing-flow.md`.
 
-**FR-7 Approval and sending.** The owner approves the exact audience, artwork, and cost.
-Only then is the job sent to the printer, which prints and mails. The guide cannot send
-without that approval.
+**FR-7 Approval, sending, and the cycle.** The owner approves the exact audience,
+artwork, and cost in a message box. Only then is the job sent to the printer.
 
-A list is mailed in a cycle, as direct marketers do: by default three mailings to the
-same list four weeks apart, then a rest of six months before that list is mailed again.
-The owner can change these. The
-guide plans the cycle, proposes each mailing when it is due, and keeps a resting list
-out of the next audience. Each mailing still needs the owner's approval.
+- **What is approved is what prints.** Between approval and printing, people may only
+  leave the audience: someone who asked not to be mailed, or an address found to be
+  undeliverable. Nobody is added. A change in the price asks for a fresh approval.
+- **The price is the actual charge** of the printer and of the address check, for each
+  card and in total. Nothing is added to it in the first version.
+- **A message box appears for exactly three things:** a paid address check, approving
+  a mailing, and changing a do-not-contact mark, which means the owner recording that
+  someone asked not to be mailed; a mark is only ever added. Everything else is
+  settled in conversation. One thing is typed outside it: the address the owner's
+  leads are emailed to, which the agent must never be able to set.
 
-**FR-8 What happened.** The guide reports what was mailed, delivered, and returned, who
-responded, and what it cost per response. Returned cards feed back into the list.
+A list is mailed in a cycle: by default three mailings four weeks apart, then a rest
+of six months. These are defaults. Changing them for one campaign is not in the first
+version; the operator can change them for the whole system. Each mailing still needs
+its own approval. Nothing is ever mailed on a standing schedule.
 
-**FR-9 The readout.** When enough time has passed, the guide reads the result against
-the hypothesis and says, in plain words: what was learned, how sure that is, and what to
-do next. Reports are pages with charts, kept with the campaign.
+A small company's market is a few thousand addresses, not an endless supply, and at
+any moment most of them are not buying. So contacts are kept and come round again:
 
-A question stays open across mailings: each readout adds the new
-cards to the ones before and says whether the answer has changed.
+- **Every contact stays** in the customer's data with its history: when it was mailed,
+  which card, and any response.
+- **A list larger than the monthly amount is mailed in slices** that take turns. The
+  first slice comes round again only when every slice has had a turn and its own rest
+  has passed.
+- **Before a slice is mailed again it is refreshed** from the source: businesses that
+  closed or moved drop out, new ones join the waiting slices, and the owner is shown
+  what changed.
+- **Anyone who responded leaves the prospecting audience.** They are now the owner's
+  lead to follow up. Anyone who asked not to be mailed leaves for good.
 
-The reports are kept basic. There are two: what happened, and the readout. The readout
-gives one of three answers, decided by a rule written down before the mailing: yes, no,
-or too soon to tell. It is too soon to tell when one more customer, or one fewer, would
-change the answer. Every number and every answer comes from code; the guide explains
-them and does not produce them. Customers won and what they were worth are the owner's
-own count and are marked as such. The steps are in `report-flow.md`.
+**FR-8 What happened.** The agent reports what was mailed, delivered, and returned,
+who responded, and what it cost for each response. Returned cards feed back into the
+list.
 
-**FR-10 The campaign record.** Each campaign has a folder with its designs, its landing
-page, its reports, and a current-state file. The guide reads that file first and updates
-it last, so any later conversation picks up where the last one ended.
+**FR-9 The readout.** When enough time has passed, the agent reads the result against
+the campaign's question and says, in plain words: what was learned, how sure that is,
+and what to do next.
 
-Everything is the owner's and can be exported: the list, the designs, the landing page,
-the reports, and the record of what was mailed and what came back. An exported list
-carries its do-not-contact marks and, for each record, the source it came from and that
-source's terms.
+There are two reports only: what happened, and the readout. The readout gives one of
+three answers, by a rule written down before the mailing: yes, no, or too soon to
+tell. It is too soon to tell when one more customer, or one fewer, would change the
+answer. A campaign with no page and no offer code gets a fourth, plain statement: this
+mailing cannot be measured. Every number and every answer comes from code; the agent
+explains them and does not produce them. Customers won and what they were worth are
+the owner's own count and are marked as such.
+
+After each cycle the agent states the running total: what the list has cost so far and
+what the customers won from it are worth. It advises changing the offer or the card
+first, and stopping only when the total has stayed below break-even for two full
+cycles. That figure is a judgment, not a published number, and the agent says so. The
+owner decides, and code sets no cap. The steps are in `report-flow.md`.
+
+**FR-10 The campaign record.** Each campaign keeps its designs, its landing page, its
+reports, and a record of what was done:
+
+- **A log of actions and approvals,** written by code each time the agent runs a
+  function or the owner presses a button: who, what, when, and for an approval the
+  exact mailing and its price. Nothing can edit it.
+- **The conversation,** as the owner saw it.
+- **The agent's brief for the next visit,** assembled by code from the log and the
+  database, with a short section of the agent's own notes. The facts are never the
+  agent's recollection.
+
+Everything is the owner's and can be exported: the list, the designs, the landing
+page, the reports, and the record of what was mailed and what came back. An exported
+list carries its do-not-contact marks and, for each record, the source it came from
+and that source's terms.
+
+**FR-11 The agent reaches out.** A campaign runs for months. When a sign-off is
+waiting or a report is ready, the agent emails the owner a short note with a link. In
+the note about a report it asks for the owner's counts. It sends nothing else.
 
 ## 8. System requirements
 
-- **SR-1** One shared database and one shared file system, both open to the guide.
-- **SR-2** The guide acts through the same service functions the pages use, so the
-  pages and the conversation never disagree.
-- **SR-3** Sending to the printer and changing do-not-contact marks are checked by
-  code, not left to the guide's judgment.
-- **SR-4** The site requires a login.
-- **SR-5** Built on what exists: the contact database, the list adapters, the design
-  templates, the approval screen, and the print connection.
-- **SR-6** The guide's model sits behind one interface. Anthropic's models are the
-  first; other providers are added later without changing the conversation, the
-  service functions, or the approval.
+- **SR-1 Customers are isolated.** Nothing is shared between customers, with no
+  exceptions: contacts, fetched files, address-check results, do-not-contact marks,
+  cards, pages, responses, reports, and the agent's records. The same business fetched
+  for two customers is two unrelated records. There is one database; every row that
+  belongs to a customer carries that customer; contacts are unique within a customer.
+  A row carries its customer directly or through the one row it belongs to (a mailing
+  through its campaign, a card sent through its contact). For every table a test tries
+  to reach across customers and must fail.
+- **SR-2** The agent acts through the same service functions the pages use, so the
+  pages and the conversation never disagree. The customer is taken from the campaign,
+  never from anything the model supplies.
+- **SR-3** Sending to the printer, spending money, and changing do-not-contact marks
+  are checked by code, not left to the agent's judgment. The agent can ask; only the
+  owner's button can do.
+- **SR-4** The site requires a login. Until customers can sign themselves up (§11),
+  only the operator signs in.
+- **SR-5 One tool.** The mail-related parts of the older engine (contacts,
+  do-not-contact, lists, cards, printing) are brought onto this standard and are not
+  kept as a second version. The partner calling program is not part of this product.
+- **SR-6** The agent's model sits behind one interface. Anthropic's models are the
+  first. The conversation is stored in a shape of our own, so that another provider
+  can take up any campaign at its next sitting. Only the first provider is tested to
+  begin with.
+- **SR-7** What the agent costs is saved for every turn and totalled for each
+  campaign, visible to the operator.
+- **SR-8** When the model cannot be reached or declines, the conversation says so.
+  Nothing already made is lost, nothing was sent, and a sign-off that is already
+  showing can still be pressed.
 
 ## 9. Done means
 
-The first phase is done when the operator has run one real campaign through the
-conversation, from hypothesis to readout, and the readout says what was learned.
+The first campaign is done when all of this has happened for real, whatever the
+readout says, and without the operator touching the database or the code:
 
-## 10. Phases
+- cards were printed and delivered, and the owner's own copy arrived;
+- a page visit and a form response were traced back to their card;
+- a "don't mail me again" was honoured;
+- both reports were produced.
 
-1. **For the operator.** Build it and run one real campaign for the operator's own
-   business.
-2. **Two or three pilot owners.** The operator runs it for them by hand, to learn what
-   they ask for and what they will pay.
-3. **Many owners.** Only then: accounts, payment before printing, and keeping each
-   owner's lists and do-not-contact marks apart.
+The readout of a first small campaign will very likely say "too soon to tell". That is
+an honest result and does not hold up the phase.
 
-### An idea for later: a shared pool
+## 10. Starting fresh
 
-Not planned and not designed. Once there are many owners, those willing could pool
-their results, identity stripped and statistics only, to reach answers sooner; an owner
-who does not contribute would not see the pool. Kept here as an idea only.
+The older engine was built for a different job and holds data gathered for it. That
+data is not brought over. The new tool starts from the new data source, with one
+exception: the requests people made not to be contacted are carried over, as the
+do-not-contact marks of the business they were made to.
 
-## 11. Risks
+The older databases and the `contact-engine` branch are removed only after the first
+real mailing has run on the new tool, in this order, each on the operator's word at
+that moment: a final full backup kept offline; the do-not-contact requests loaded and
+checked; the databases dropped; the branch deleted. The source list files beside the
+repository are left alone.
+
+## 11. Phases
+
+1. **mocksprospect.** The operator's own business, and the operator is the owner who
+   presses every button. It starts from an empty system and exercises every part a new
+   customer meets.
+2. **nevermisscall.** A second business whose owner is someone else. The operator
+   signs in; the owner is shown proofs and reports through the operator.
+3. **Customers sign themselves up.** Only then: accounts, payment before printing, and
+   what an owner pays beyond print and postage.
+
+The isolation of customers (SR-1) is not a phase-three item. It is built before the
+first real mailing, so that the first list lands in the right shape.
+
+## 12. Risks
 
 - **A mailing too small to answer its question.** Mitigation: the owner is told at the
-  start what small numbers can and cannot tell (§6); questions stay open and are read
-  again as mailings add up.
+  start what small numbers can and cannot tell (§6); the question stays open and is
+  read again as mailings add up.
 - **An owner loses patience before the numbers add up.** Mitigation: each readout says
-  what can be said now and how far there is to go.
-- **A public source whose terms forbid the use.** Mitigation: the guide reports the
+  what can be said now.
+- **A public source whose terms forbid the use.** Mitigation: the agent reports the
   terms; the owner decides; each source is checked once before it is relied on.
-- **The guide spending money or mailing someone it should not.** Mitigation: SR-3.
+- **The agent spending money or mailing someone it should not.** Mitigation: SR-3, and
+  the six rules in §6.
+- **One customer's data reaching another.** Mitigation: SR-1 and its tests.
+- **The agent skipping a step or misdescribing one.** Seen on the first real day.
+  Mitigation: the six rules are in code; the log shows what was done.
 - **A design that looks plausible and is wrong for print.** Mitigation: a true-size
   proof and a card mailed to the owner.
-- **The fit check is believed too much.** The guide cannot predict a response; it can
-  be wrong in both directions. Mitigation: the arithmetic and the judgment are stated
-  separately, and the first mailing is still the test.
-- **Building tools before knowing the mail pays.** Mitigation: phase 1 ends with a real
-  campaign, not with features.
+- **The fit check is believed too much.** The agent cannot predict a response.
+  Mitigation: the arithmetic and the judgment are stated separately, and the first
+  mailing is still the test.
+- **The owner's counts are low or never given.** Calls go to the owner's own number.
+  Mitigation: the report marks the figure as the owner's, and says when a campaign
+  cannot be measured.
+- **Building tools before knowing the mail pays.** Mitigation: phase 1 ends with a
+  real campaign, not with features.
 
-## 12. Open questions
+## 13. Open questions
 
-- How good is the open business directory for the trades that matter? To be measured
-  against the California licence list before it is relied on.
-- Are phone responses tracked today, and do results reach as far as the sale?
-- What does an owner pay, beyond print and postage?
+- How good is the open business directory for the trades that matter? Measured once
+  against the California licence list (`list-flow.md`); to be judged again on the
+  first real list.
+- What does an owner pay, beyond print and postage? Phase 3.
+- How long must a do-not-call request made to the older calling program be kept, now
+  that the program has ended? The rules found give five years (`decisions.md`,
+  2026-12-12); to be confirmed by counsel. Until then the requests are kept without
+  limit.
+- How long is a reader's name and number from a landing page kept?

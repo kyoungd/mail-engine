@@ -1,5 +1,11 @@
 # Dress rehearsal — the 100-piece test drop
 
+**This is the older mail engine's rehearsal** (the 100-piece drop of 2026-07), kept as
+a record. It is not how the marketing agent's campaign is rehearsed: that is
+`scripts/campaign-rehearsal.sh` (`implementation-plan.md`, step 9.1), where everything
+is started in the conversation and a card's code is in the address path. The lists,
+pages, and steps named below belong to the older engine.
+
 A full campaign run on the Lob **test** key: real lifecycle, real vendor API, rendered
 proofs, zero mail, zero cost — then faked delivery events and faked responses to prove
 capture end-to-end. Repeatable: restore the DB backup and run it again.

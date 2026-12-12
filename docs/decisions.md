@@ -1485,3 +1485,180 @@ The operator's answers to implementation-plan.md 9.0, given on 2026-12-11.
 - **The nightly in that checkout: not decided.** Until it is, the operator runs it by
   hand there when deliveries and returns are to be read. The 2026-08-07 rule that only
   the production checkout has cron jobs stands.
+
+## The design review: a marketing agent, customers kept apart, one tool (decided 2026-12-12, branch `dm-chatbox`)
+
+The operator's answers in a design review of the whole application on 2026-12-12.
+`PRD.md` was rewritten to match, and the flow documents were revised. Where an earlier
+entry in this file disagrees with this one, this one stands.
+
+**What the product is**
+
+- **A marketing agent for small companies,** software as a service. The agent is an
+  independent contractor: the owner talks to it, it advises and does the work, and it
+  asks for a sign-off to launch.
+- **The gap it fills:** a company spending $1,000 a month on mail cannot pay $500 a
+  month for a consultant. Such owners "are not looking for marketing genius"; they
+  "just want to avoid the don'ts so they don't waste their money. That is us."
+- **Avoiding mistakes comes first; learning is slow and small and still has value.**
+  One plain question for each campaign. No two-card comparisons in the first version.
+- **Everything is started in the conversation.** A message box appears for exactly
+  three things: a paid address check, approving a mailing, changing a do-not-contact
+  mark. No box for anything vague: an acknowledgement box for the untraceable card was
+  considered and rejected as causing more trouble than it saves.
+- **Strong advice; the owner drives.** Only what cannot be printed is refused. This
+  reverses the 2026-12-09 call that an untraceable card is refused: a card with no
+  page and no offer code may be mailed, the choice is logged, and its report says the
+  mailing cannot be measured.
+- **Calls go to the owner's own number.** No tracked phone numbers: an owner wants to
+  build their own number. The offer code is recommended and never forced, since it
+  usually means a discount and some friction. Less clarity in the result is accepted
+  as the owner's decision.
+- **Not in the first version:** video on a page, tracked numbers, comparisons,
+  households (every source lists businesses).
+- **The agent emails the owner** when a sign-off is waiting or a report is ready, and
+  sends nothing else.
+
+**Customers and their data**
+
+- **Nothing is shared between customers, with no exceptions.** The operator: sharing
+  customer lists "is a big no-no" and "it would be illegal to do otherwise." This
+  replaces the earlier design in which fetched public data was held once and a list
+  was a selection from a shared pool. Even untouched public data is fetched again for
+  each customer.
+- **The shape:** one database; every row that belongs to a customer carries that
+  customer; contacts are unique within a customer; a test for each table tries to
+  cross and must fail. No database for each customer.
+- **Do not contact is each customer's own,** and it is honoured without exception.
+  Declining one business's mail says nothing about another's. It survives deletion
+  and a fresh fetch.
+- **One tool.** The older engine's mail-related code is brought onto this standard and
+  not kept as a second version. The partner calling program ends.
+- **The old data is not migrated.** Start fresh from the new data source. The one
+  thing carried over is the requests people made not to be contacted, as the marks of
+  the business they were made to.
+- **`dm-chatbox` is the line of development.** `contact-engine` is to be removed, which
+  also ends the clash of migration numbers (implementation plan §8, row 11).
+- **Nothing is destroyed yet.** After the first real mailing, in this order and each
+  on the operator's word at that moment: a final full backup kept offline; the
+  do-not-contact requests loaded and checked; the old databases dropped;
+  `contact-engine` deleted locally and on GitHub. `ingestion-app-1/` is left alone.
+
+**How a list is mailed**
+
+- Three mailings four weeks apart, then a six-month rest (unchanged).
+- **Contacts are kept and come round again,** for years: a small company's list is
+  finite. A list larger than the monthly amount is mailed in slices that take turns. A
+  slice is refreshed from the source before it is mailed again. Responders leave the
+  prospecting audience.
+- **Stopping is advised from the running total:** change the offer first; stop after
+  two full cycles below break-even. No cap in code.
+
+**Approval and records**
+
+- **What is approved is what prints.** Between approval and printing people may only
+  leave the audience; nobody is added. The price is part of what is approved, at the
+  printer's and the address check's actual charge, with nothing added.
+- **One append-only log** of actions and approvals for each campaign, written by code.
+  Its design was left to the implementer with one instruction: keep it simple.
+- **The agent's brief is assembled by code** from that log and the database; the agent
+  writes only a short notes section. This also keeps the token count down.
+- **Six rules about the order of steps are checked by code** (PRD §6).
+- **What the agent costs is saved** for every turn.
+- **The stored conversation is in a shape of our own,** so that the product is not
+  locked to one provider. Only Anthropic is tested to begin with.
+
+**Phases, and what done means**
+
+- mocksprospect first (the operator's own, sells to businesses), then nevermisscall
+  (its owner is shown things through the operator), then self sign-up. Only the
+  operator signs in until then.
+- The first campaign is done when cards were printed and delivered, the owner's copy
+  arrived, a page visit and a form response were traced to their card, a "don't mail
+  me again" was honoured, and both reports were produced, without touching the
+  database or the code. The readout may well say "too soon to tell".
+
+**The order of work** is in `implementation-plan.md` §10.
+
+**What was checked that day, and how**
+
+- *The code facts the review rested on were read in the code,* not taken from memory:
+  the 10% tolerance at print and the fingerprint without a price
+  (`service/execution.py`, `service/waves.py`); the chat route catching only a
+  function's refusal (`web/api.py`); page names with nothing reserved and the public
+  host taken from its first label (`service/campaigns.py`, `web/public.py`); the
+  sitting closed without the campaign lock and the state file rewritten whole
+  (`guide/loop.py`); one contact row for each phone and a do-not-mail mark with no
+  customer (`db/migrations/0001`, `0009`; `service/landing.py`); usage not kept
+  (`0015`); users with no link to a business (`0019`); the trimmed part of a list
+  removed and only counted (`service/campaigns.py`).
+- *Two corrections to what was first reported.* Landing responses are written to the
+  event stream; it is the agent's actions and the approvals that have no log. And the
+  fingerprint is passed and checked on every approval made through the campaign's
+  button, although the older `approve_wave` accepts a call without one.
+- *How long a do-not-contact request must be kept.* The counsel memo
+  (`nvermisscall/docs/counsel-memo-dnc-b2b.md`) is a list of questions for counsel and
+  gives no period. The rules themselves, read on Cornell's copy: 47 CFR 64.1200(d)(6),
+  "A do-not-call request must be honored for 5 years from the time the request is
+  made", in a paragraph written for calls to residential subscribers, to be honoured
+  within ten business days; 16 CFR 310.5(a), telemarketing records kept "for a period
+  of 5 years", including a record of each person who asked not to be called; 16 CFR
+  310.6(b)(7) exempts most calls to businesses from that part. No federal do-not-mail
+  law was found; honouring a mail opt-out is our own promise. So keeping the requests
+  without limit is more than the rules found require. This is the operator's own
+  reading, not counsel's, and it stays an open question in the PRD.
+- *Repeat mailing.* No rigorous published figure was found for response by mailing
+  number, for a rest period, or for when to stop. The cycle, the rest and the
+  two-cycle stopping advice are judgments and are presented to an owner as such.
+
+### Resolved the same day, when the plan was completed and compared with the design
+
+An independent reading of the completed plan against the design documents found about
+forty disagreements. They were settled by this order: this entry, then `PRD.md`, then
+the flow documents, then the plan. The ones that took a judgment, for the operator to
+overturn if wrong:
+
+- **No fourth response mode.** The offer code becomes advice inside the three modes
+  that exist. A mailing "cannot be measured" exactly when it is answered by phone only
+  and its card has no offer code. Simpler than a new mode, and no migration.
+- **The third message box is built before the first real mailing** (plan 15.3): the
+  owner records that someone asked not to be mailed. A mark is only ever added.
+  Without it a refusal taken by phone could not be recorded without touching the
+  database, which PRD §9 rules out.
+- **Slices are kept before the first real mailing** (plan 15.4), not after it. The
+  built cycle deletes the businesses beyond the monthly amount; once the first real
+  list was trimmed they could only be got back by fetching again.
+- **A later cycle belongs to the same campaign** (plan 17.1): a campaign is one
+  question, and the next slice answers the same one.
+- **A slice that comes round again must be refreshed first,** and code refuses it
+  until it is (plan 17.2). The PRD says "is refreshed", so it is a rule, not advice.
+- **The guide's notes go to the people who can sign in,** not to the business's lead
+  email (plan 16.1): that address may not exist, and the second business's owner
+  cannot sign in to follow a link. A mailing due within a week and not yet approved
+  counts as a sign-off waiting, so the PRD's two reasons stand.
+- **"The owner agreed" is checked by what was shown and recorded** (plan 15.1). Code
+  does not read the conversation. The monthly amount is recorded before the fetch.
+- **Two things stay outside "started in the conversation":** the address leads are
+  emailed to, which the guide must never be able to set, and the operator's drop
+  button on a mailing's date.
+- **One refusal beyond what cannot be printed is kept:** the guide does not write
+  what the business cannot stand behind (an invented review, an unagreed guarantee, a
+  claim about a competitor). `PRD.md` FR-5 now says so.
+- **The cycle's three figures are settings for the whole system.** Changing them for
+  one campaign is not in the first version; the PRD's "the owner can change these"
+  was reworded.
+- **The approved price is the configured price,** which the operator sets to the
+  printer's true price; what the printer in fact charged is shown in the report.
+- **Stage 18's order** now matches this entry: the calling program stops and the
+  final backup is taken, then the requests are carried over from it, then code and
+  databases are removed.
+
+- **The two rules files were not edited.** `card-design-rules.md` and
+  `page-design-rules.md` are read by the designer and the page builder on every call,
+  so changing their words changes what the guide does. They change with plan 15.2,
+  together with the checker, and are checked with `make guide-check`.
+
+Left as they are, and noted: `use-cases.md` shows a sample of twenty where
+`list-flow.md` says about ten; `card-flow.md` step 5 calls a script on a card advice
+where its own open question says it is refused. Both describe built behaviour and are
+to be read from the code, not settled from the documents.

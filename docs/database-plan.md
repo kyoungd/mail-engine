@@ -7,6 +7,25 @@ plan, not a description of built code: no migration here has been written or app
 **Status: the plan and its order were approved by the operator on 2026-12-10. Each
 migration is still approved on its own, as exact SQL, before it is written.**
 
+**Superseded in part, 2026-12-12.** The operator's design review (`decisions.md`,
+that date) decided that nothing is shared between customers. Three statements below
+no longer hold: "additive only: `contacts`, the do-not-contact marks, the tombstones
+are not touched" (they gain a business, implementation plan stage 12); "a list as a
+selection of contacts" from data held once (each business has its own contacts); and
+the row that leaves "keeping one business's do-not-contact marks apart from
+another's" to the third phase (it is stage 12, before the first real mailing). The
+migrations from 0020 on are in `implementation-plan.md` §10.
+
+Also overtaken, and left below as the record of 2026-12-10: "a development database
+only" (0020 on are also applied to `mailengine_campaign`); the risk "whether the
+chatbox shares the production database with the partner system" (it does not: the old
+data is not migrated and the calling program ends); "the third phase (PRD §10)" (the
+phases are now PRD §11); the current-state file as a file the guide writes (replaced
+by the brief and the log); and "where a do-not-contact change's approval is recorded:
+not designed" (it is a row in the campaign's log, plan 14.1 and 15.3). How readers
+respond is still one of three (a page, a call, or both); a call with no offer code is
+the `call` mode with a card that carries none.
+
 **The chatbox has its own development database: `mailengine_chatbox_dev`** (operator
 decision, 2026-12-10). It was created that day from this branch's migrations.
 
@@ -188,4 +207,4 @@ implementation plan (§4) gives the build order, which is the order they are app
 | 0017 | The landing page's responses; `businesses.lead_email` | 0017 |
 | 0018 | `waves.read_on` | part of 0018 |
 | 0019 | Signing in | 0015 |
-| 0020 | The owner's counts: `mailing_counts` | 0018 |
+| 0025 | The owner's counts: `mailing_counts` (0020 to 0024 were taken by the stages added on 2026-12-12; `implementation-plan.md` §4) | 0018 |

@@ -130,7 +130,8 @@ and she agrees:
 
 After the third, the list rests for six months. *(list-flow, step 12)*
 
-Day 1 ends. The guide updates the campaign's current-state file.
+Day 1 ends. The guide writes its short notes; the facts of the campaign are kept by
+code in the log (the model-written current-state file is replaced, plan 16.2).
 
 ### Day 3: approval and the first mailing
 
@@ -238,7 +239,7 @@ The same as case 1, except:
 
 | Step | What differs |
 |---|---|
-| 9 | She chooses a call only. The guide says what that can and cannot tell her: it can say whether mail brings customers and can compare two cards; it cannot say who called. |
+| 9 | She chooses a call only. The guide says what that can and cannot tell her: it can say whether mail brings customers; it cannot say who called, and the count is her own. (Since 2026-12-12 the offer code is the guide's recommendation, not a requirement, and two-card comparisons are not in the first version.) |
 | 10 | No address is chosen. There is no landing page. |
 | 15 | The back of the card has the phone number as the one thing to do, and an offer code: "Mention DRAIN49." There is no web address and no QR code. |
 | 17 | Skipped. No page is built. |
@@ -254,10 +255,15 @@ The same as case 1, except:
 
 *(landing-flow, steps 1, 7, and 8)*
 
-One thing has to change in what is built before this case works: the card checker
-refuses a card with no web address carrying the code, and for a call-only campaign it
-must look for the offer code instead. *(card-flow, step 5; implementation plan, step
-2.2)*
+The card checker looks for the offer code on a call-only card, and no longer for a
+web address. *(card-flow, step 5; implementation plan, steps 2.2 and 15.2)*
+
+**A fourth case: a call only, with no offer code** *(decided 2026-12-12)*. As case 2,
+except that the owner does not want an offer code. The guide recommends one, says
+once that without it the mailing can never show whether mail paid, and does as the
+owner decides; the choice is in the campaign's log, with no confirmation box. The
+card carries the owner's phone number alone. The readout says "this mailing cannot
+be measured" and shows the owner's own count of new customers.
 
 ## Case 3 — a campaign answered by page or by phone
 
@@ -294,11 +300,13 @@ a choice made here for the operator to confirm or change.
 5. **The list in this example comes from the open directory.** That source is not yet
    measured or built. The operator's own first campaign uses it too: by the operator's
    rule (2026-12-10) the first campaign starts from an empty system and no held contact
-   is loaded. Only earlier requests not to be mailed are carried in.
+   is loaded. Earlier requests not to be mailed were made to nevermisscall; they are
+   carried in for that business before its first mailing (plan 18.3), and not into
+   this campaign, which is another business's and starts with none.
 6. **A card to her own address on every mailing.** The PRD says a card is mailed to the
-   owner; whether on each mailing or only the first is not said.
+   owner. Settled: on every mailing (PRD §6, rule 6).
 7. **The word for the person.** The request for this document said "subscriber". The
-   PRD says "owner", and its goal 6 says there is no subscription. This document keeps
+   PRD says "owner", and its goal 7 says there is no subscription. This document keeps
    "owner".
 8. **Approving is not sending.** The button records the approval; the cards are sent
    on the mailing's date by the existing drop, which the operator starts. A scheduled

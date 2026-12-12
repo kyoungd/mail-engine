@@ -45,8 +45,11 @@ not depend on how a conversation happened to go.
   proposes the card. The owner does not start from a blank request.
 - **Strong advice, then the owner decides.** It is the owner's money, and they may have
   seen something the designer has not. The designer is a consultant.
-- **Only what cannot be printed or traced is refused.** Everything else is advice the
-  owner can overrule, and an overrule is kept in the card's record.
+- **Only what cannot be printed is refused.** Everything else is advice the owner can
+  overrule, and an overrule is kept in the card's record. That includes a card whose
+  response cannot be traced: no page and no offer code. The designer advises strongly
+  against it and says what is lost; the owner may still have it (PRD FR-6, decided
+  2026-12-12).
 
 ---
 
@@ -126,8 +129,20 @@ After every change, code reads the card's HTML and returns a list of problems
 A refused card goes back to the designer, not to the owner.
 
 `no_mailer_code` is right only for a campaign with a landing page. A call-only campaign
-has no web address on the card, and the checker must look for the offer code instead
-(`landing-flow.md`). The checker does not do this yet.
+has no web address on the card; the checker looks for the offer code instead and
+reports `no_offer_code` (`service/card_check.py`).
+
+**To change (decided 2026-12-12; plan 15.2):** `no_offer_code` is a refusal today. It
+becomes advice, for a call-only card and for a card with both a page and a phone
+number. The designer recommends the code and says once what is lost without it;
+loading a card without one is recorded in the campaign's log as the owner's choice.
+A card for a campaign with a page must still carry its code and QR block. Not built;
+the checker's test changes with the operator's approval. `card-design-rules.md` still
+lists an untraceable card as something nobody can overrule: the designer reads that
+file on every call, so it is changed together with the checker and not before.
+
+Two-card comparisons are not in the first version (PRD §5), so the brief's comparison
+row and the refusal of a second change on a compared card do not apply yet.
 
 The checker reads the HTML; it does not render it. It cannot tell whether text runs off
 the card. Step 6 is what catches that.
@@ -161,7 +176,7 @@ A card that has been approved for a mailing is frozen. A revision is a new card,
 the old one stays as the record of what was mailed. Until a mailing has approved it, a
 card loaded again under the same name replaces the earlier load. A card's stored name
 is the campaign's name and the card's, because card names are unique across the whole
-system.
+system today; from plan 12.2 they are unique within a campaign.
 
 ## 9. Load
 

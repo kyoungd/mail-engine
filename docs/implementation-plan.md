@@ -10,10 +10,15 @@ it silently.*
 
 **Status, 2026-12-10.** The stage order was approved by the operator that day. The
 breakdown below was written after it and revised through two rounds of independent
-review (§9). One change to the approved order came out of the review and needs the
-operator's yes: the landing page (was stage 6) is now built before the cycle and the
-approval (was stage 5), because the second and third mailings leave out whoever
-responded, and responses are recorded by the landing page.
+review (§9). One change to the approved order came out of the review: the landing
+page (was stage 6) is built before the cycle and the approval (was stage 5), because
+the second and third mailings leave out whoever responded, and responses are recorded
+by the landing page. The operator agreed, and both stages are built.
+
+**Status, 2026-12-12.** Stages 0 to 8 are built and stage 9 is begun. The operator's
+design review of that day (`decisions.md`) rewrote `PRD.md` and added stages 12 to 18
+(§10), which come before the first real mailing or soon after it. Where §1 to §9
+describe something a later stage replaces, a note in italics says so.
 
 Approving this plan approves no test, no migration, no live key, and no mailing: each
 has its own gate (§2).
@@ -29,10 +34,20 @@ The first campaign is the operator's own and starts from an empty system. The li
 built from the open directory, the landing page is built and served here, and the
 operator signs in by emailed link. No held contact is loaded into the chatbox's
 database. The one thing carried over is the record of who asked not to be mailed
-(step 4.11): starting empty must not forget a refusal.
+(step 4.11): starting empty must not forget a refusal. *Since 2026-12-12 a refusal
+belongs to the business it was made to (stage 12). The earlier refusals were all made
+to nevermisscall, so they are carried in for that business, before its first mailing
+(18.2), and not into the first campaign, which is another business's and starts with
+none.*
 
-**Done** (PRD §9) is one real campaign run through the conversation from hypothesis to
-readout: `use-cases.md`, steps 1 to 32.
+**Done** (PRD §9, as rewritten 2026-12-12) is one real campaign in which all of this
+happened for real, whatever the readout says, and without the operator touching the
+database or the code: cards were printed and delivered and the owner's own copy
+arrived; a page visit and a form response were traced back to their card; a "don't
+mail me again" was honoured; both reports were produced. That is `use-cases.md` case
+3, steps 1 to 27, with a stop request made on the page. The later steps (the second
+and third mailings, the final readout, ending and export) are still built and run;
+they do not hold up the phase.
 
 ## 2. Ground rules for whoever executes this
 
@@ -49,9 +64,10 @@ policy.
    is frozen once approved; `tests/unit/` is disposable.
 3. **One gate per stage.** A stage's acceptance tests are shown together and approved
    once. The stage's 🔴 items are still approved one at a time.
-4. **A change to a frozen test is an escalation.** This plan needs four; each is named
-   where it happens (5.2, 6.5, 7.3, and the journey's place in the Makefile, 8.4) and
-   shown to the operator before it is made.
+4. **A change to a frozen test is an escalation.** Stages 0 to 11 need four; each is
+   named where it happens (5.2, 6.5, 7.3, and the journey's place in the Makefile, 8.4)
+   and shown to the operator before it is made. Stages 12 to 18 need more, named at
+   12.3, 14.4, 15.1, 15.2, 15.4, 16.2 and 18.4.
 5. **`service/` is the only write path.** Routes, jobs, and the guide call verbs. No
    logic in `web/` routes. `service/` does not import `jobs/`, `web/`, or `guide/`.
 6. **Seams are Protocols with one fake each.** Vendor names stop at the seam. An
@@ -90,7 +106,7 @@ stages agree with one another; the design documents are edited to match in step 
 | C6 | `list-flow.md` step 8: a set-aside record is kept with its reason | Only a record that becomes a contact has a row | Records set aside **before** loading are kept in a file beside the fetched file, with the reason. The counts by reason, including duplicates and the owner's exclusions, are stored on the list. Records set aside **after** loading are contacts and are counted from the database. |
 | C7 | `database-plan.md` numbers 0015 to 0019 in one order | Build order differs (§4) | Migrations take the next free number in build order. |
 | C8 | `database-plan.md`: a table of background jobs is left out; where the address check's approval is recorded is "not designed" | The list fetch is the first long job; the address check is the first paid act | `campaign_jobs` is added with the list tables. An address check is a job row that also records who approved it, how many addresses, and what it cost. |
-| C9 | `chat-flow.md`: the guide is given the current-state file, not the whole conversation | Anthropic's current models return thinking blocks that must be sent back unchanged within one conversation | A **sitting** is one model conversation. Inside a sitting the provider's own blocks are kept and replayed. A new sitting starts from the current-state file. The message table keeps both the text the owner saw and the provider's blocks. |
+| C9 | `chat-flow.md`: the guide is given the current-state file, not the whole conversation | Anthropic's current models return thinking blocks that must be sent back unchanged within one conversation | A **sitting** is one model conversation. Inside a sitting the provider's own blocks are kept and replayed. A new sitting starts from the current-state file. The message table keeps both the text the owner saw and the provider's blocks. *From 16.2 a new sitting starts from the brief that code assembles; from 16.3 the table also keeps each turn in a shape of our own.* |
 | C10 | `simplicity.md`: "no `Campaign` aggregate" is a deliberate absence | — | `campaigns` is a table and a handful of verbs, not an aggregate class. A `decisions.md` entry records that the absence was ended on purpose. |
 | C11 | `report-flow.md`: a mailing is read after four weeks; `list-flow.md`: responses arrive for six to eight | — | As `use-cases.md` chose: mailings 1 and 2 are read just before the next mailing; the cycle is read eight weeks after the third. |
 | C12 | The price of a card | Four figures: 73¢ in the audience estimate and in the fake printer; 87¢ as the client's default; `LOB_COST_CENTS` in the environment, which the documents say is set to 99 | `LOB_COST_CENTS` is the one source, read through `config/params.py` (6.5). |
@@ -102,19 +118,20 @@ stages agree with one another; the design documents are edited to match in step 
 | C18 | `landing-flow.md`: every visit is counted, with or without a code | An event with no contact is an orphan: it raises a nudge past 20 and is rescanned nightly; the PostHog feed drops uncoded traffic for that reason | A visit with a code is an event. A visit without one is not recorded. Known link-preview agents are dropped at the route. |
 | C19 | `landing-flow.md`: a page is live once published | Codes exist only on pieces, and pieces are made when a mailing is sent | A page is reachable by code from the moment its mailing is sent. Before that it is seen in the pane. |
 | C20 | `card-flow.md` step 8: a revision is a new card | `variants.name` is unique across the whole table | A card's stored name is `<campaign-slug>-<card-name>`. Loading a card under a name whose variant no mailing has approved replaces it; after an approval a new name is required. |
-| C21 | `PRD.md` §6: the owner sets a steady amount per month | — | `plan_cycle` takes a size. A list larger than the size is trimmed once, by a fixed order, so all three mailings go to the same businesses. |
+| C21 | `PRD.md` §6: the owner sets a steady amount per month | — | `plan_cycle` takes a size. A list larger than the size is trimmed once, by a fixed order, so all three mailings go to the same businesses. *From 17.1 the businesses beyond the size are kept as waiting slices and not removed.* |
 
 **Deferred from the first campaign,** each with the design passage it leaves unbuilt:
 
 | Left out | Design | Why it can wait |
 |---|---|---|
-| Comparing two cards, and the test behind the three phrases | `report-flow.md` step 5 | The first campaign mails one card (`use-cases.md` choice 3). `plan_cycle` takes one card. |
-| "How many more cards before the question can be answered" | `PRD.md` §6 | The method is an open question in `report-flow.md`. The verdict says "too soon" without it. |
-| Web search for list sources, with its cache | `PRD.md` FR-3 | One source is built. |
+| Comparing two cards, and the test behind the three phrases | `report-flow.md` step 5 | The first campaign mails one card (`use-cases.md` choice 3). `plan_cycle` takes one card. *Since 2026-12-12 this is out of the first version by decision, not only deferred.* |
+| "How many more cards before the question can be answered" | `report-flow.md` open question 2 (the PRD no longer promises it) | No honest method is decided. The verdict says "too soon" without it. |
+| Web search for list sources, with its cache | The earlier PRD; dropped from FR-3 on 2026-12-12 | Sources are added one at a time, and one is built. |
 | An owner's photo or logo on a card or page | `card-flow.md`, `landing-flow.md` | Needs upload and public hosting; also `decisions.md` 2026-07-13 against image backgrounds. Two text layouts are built. |
 | The 4x6 size in the designer's starting layouts and in the price | — | Every starting layout is 6x9. The checker still knows both sizes. |
-| A scheduled drop | C1 | The operator presses the button three times. |
-| A second business in one database | — | The owner's own card (a seed) rides every mailing in the database, whichever business it is for. Fine for one business; must be settled before a second. |
+| A scheduled drop | C1 | The operator presses the button three times. This is the operator's act, not the owner's: the owner's sign-off is the approval, in the conversation's pane. |
+| The owner changing the cycle for one campaign | `PRD.md` FR-7, `list-flow.md` step 12 | The three mailings, the four weeks, and the six-month rest are settings (`CYCLE_MAILINGS`, `CYCLE_GAP_WEEKS`, `LIST_REST_MONTHS`) the operator can change for the whole system. A different cycle for one campaign waits for an owner who asks. |
+| ~~A second business in one database~~ | — | Settled by stage 12: a seed belongs to one business and rides only that business's mailings (12.5). |
 
 ## 4. What is fixed by this plan
 
@@ -146,6 +163,8 @@ the step named and not before.
 | `web/public.py` | web | The public landing application |
 | `web/background.py` | web | The thread that runs a long job |
 | `jobs/campaign_cli.py`, `jobs/users_cli.py` | jobs | Operator commands |
+| `domain/ownership.py` | domain | Which table is a business's own and how the business is reached (12.1) |
+| `guide/brief.py` | guide | The brief a sitting starts from, assembled from the log and the database (16.2) |
 
 `ai/client.py` (`AiClient.complete(prompt) -> str`, used by the digest composer) is
 left as it is. It cannot carry tools or a multi-turn conversation, so the guide gets
@@ -161,7 +180,14 @@ its own seam. Folding the two together is recorded in `technical-debt.md`, not d
 | 0017 | 5.2 | `landing` as an event source, `leads`, `businesses.lead_email` |
 | 0018 | 6.1 | `waves.read_on` |
 | 0019 | 7.1 | `users`, `login_links`, `sessions` |
-| 0020 | 10.1 | `mailing_counts` |
+| 0020 | 12.2 | `business_id` on `contacts`, `intake_overture`, `list_fetches`, `suppression_tombstones`; uniqueness within a business |
+| 0021 | 14.1 | `campaign_log` |
+| 0022 | 14.2 | Usage and the model's name on `campaign_messages` |
+| 0023 | 14.3 | `wave_audience`; `waves.approved_price_cents` |
+| 0024 | 15.4 | `list_members.slice` |
+| 0025 | 10.1 | `mailing_counts` (planned as 0020 before the review) |
+| 0026 | 16.3 | `campaign_messages.turn`, `campaign_messages.provider` |
+| 0027 | 18.5 | `business_id` required; the older engine's tables dropped |
 
 Every column has a writer and a reader named at the step that adds it.
 
@@ -182,6 +208,17 @@ Every column has a writer and a reader named at the step that adds it.
 | `tests/conftest.py` | `clean_db` truncates the new tables; a temporary campaigns folder for every test; a signed-in user for the existing web suites (7.3) | each |
 | `pyproject.toml` | One dependency (`anthropic`); one marker (`model`), deselected by default | 3.2 |
 | `Makefile` | `DB=` on `migrate`, `run`, `console`, `seed-contacts`; `guide-check`; `run-public`; the campaign journey added to `e2e` | 0.2, 3.2, 5.5, 8.4 |
+| `load_list`, `_resolve_group`, `suppress`, `carry_refusals`, `ensure_seed_contacts`, `record_fetch`, `find_fetch`, `_audience_where`, `resolve_audience` | The business, and matching within it | 12.3 to 12.6 |
+| `approve_wave`, `_state_hash`, `execute_wave` | The stored audience and the price; print sends only who was approved | 14.3, 14.4 |
+| `guide.loop.say`, `close_sitting`, `web/api.py` `ui_say` and `ui_done` | A model failure is said; the close takes the lock | 13.1, 13.3 |
+| `claim_page_name`, `web/public.py` | Reserved names; the host must be under the landing domain | 13.2 |
+| `check_card` | `no_offer_code` becomes advice | 15.2 |
+| `suppress`, a new route and pane | The owner records a request not to be mailed | 15.3 |
+| `plan_cycle` | Keeps the members beyond the size as slices; a later cycle for the next slice | 15.4, 17.1 |
+| `read_state`, `write_state`, the model-written state file | Removed; the brief replaces them | 16.2 |
+| `tests/acceptance/test_cards.py`, `test_cycle.py`, `test_lists.py`, the campaign journey (frozen) | Named cases change, each shown first: the offer code's refusal (15.2), the trim (15.4) | 15.2, 15.4 |
+| `tests/acceptance/test_campaigns.py`, `test_guide_loop.py`, `test_guide_tools.py`, `test_web_chat.py`, `test_designer.py`, the campaign journey (frozen) | Cases that pin the model-written state file change to the brief; cases that reach a step before its rule is met gain the missing step. Each shown first | 15.1, 16.2 |
+| `tests/acceptance/test_execute_wave.py` (frozen) | Unchanged: the 10% rule stays for mailings with no stored audience, and the new rule has its own suite | 14.4 |
 
 ### The dependency rule after this plan
 
@@ -203,10 +240,27 @@ adapter class is constructed only in `web` and `jobs` and handed down as an argu
 | 7 | Signing in | 0019 | Every private page behind the emailed link |
 | 8 | The guide's whole first day | — | The three use cases, steps 1 to 22, run with fakes |
 | 9 | The first real mailing | — | Cards in the post |
-| 10 | The reports | 0020 | The first readout |
+| 10 | The reports | 0025 | The first readout |
 | 11 | The end of a campaign | — | The final readout, the rest, the export |
+| 12 | Each customer's data kept apart | 0020 | The same plumber held twice, once for each business |
+| 13 | Three fixes | — | A model failure said in the conversation |
+| 14 | The record, and what is approved is what prints | 0021 to 0023 | A mailing that prints exactly who was approved |
+| 15 | The six rules, the owner's sign-offs completed, and slices | 0024 | The guide refused when it skips a step |
+| 16 | Before the second mailing | 0026 | A note in the inbox; a brief no model wrote |
+| 17 | Before a list is mailed again | — | The second slice planned |
+| 18 | One tool, and the old data removed | 0027 | One codebase on `main` |
 
-Stages 10 and 11 are built while the first mailing is in the post. Stage 10 has a
+Stages 12 to 18 were added by the design review of 2026-12-12 and are detailed in
+§10. **The order of building is not the order of the numbers:**
+
+```
+0 to 8 (built) → 12 → 13 → 14 → 15 → 9 (the first real mailing)
+              → 10 and 16 (both due before the second mailing, four weeks on)
+              → 11 with 17 (before the cycle ends and a list is mailed again)
+              → 18 (18.1 to 18.3 before nevermisscall's first mailing; the rest on the operator's word)
+```
+
+Stages 10, 11, 16 and 17 are built while mailings are in the post. Stage 10 has a
 deadline: the first readout is due before the second mailing.
 
 ---
@@ -775,7 +829,7 @@ leave out).
 **4.10 The command line.** 🟡 `campaign list show`. Thin.
 - *Test (U):* the command calls `list_report` and prints its parts.
 
-**4.11 Earlier refusals are carried in.** 🔴 The chatbox's database is new. A business
+**4.11 Earlier refusals are carried in.** *(Built as a verb, `carry_refusals`. Since 2026-12-12 it is run at 18.3, for the nevermisscall business, and not for the first campaign: §1.)* 🔴 The chatbox's database is new. A business
 that asked not to be mailed is recorded in the held databases as a tombstone. Before
 any real list is loaded, the refusals are carried into the chatbox's database, where the loader already
 consults tombstones. A tombstone alone is not every refusal: only `suppress` writes
@@ -1130,7 +1184,10 @@ model, the real directory, the real public domain, real email, and the printer's
 **test** key. The address-check step is done by the script, calling the verb with the
 fake verifier: the route refuses a test key, and the test key's verdicts would mark
 every address undeliverable for good. All three use cases, steps 1 to 22. Nothing
-prints. The database is dropped afterwards.
+prints. The database is dropped afterwards. **Run again after stage 15,** since the
+rehearsal of 2026-12-11 was before the six rules, the log, and the stored audience:
+the script now also reads the log back, has one contact opt out between approval and
+print, and runs a fourth case, a call-only card with no offer code.
 
 Checked and written down, because no fake can show them: the QR code on the proof and
 where it lands; the page opened from a phone; a lead email received; what the three
@@ -1138,8 +1195,10 @@ sittings cost.
 
 **9.2 The gate.** 🔴 Same day as the real mailing: `make test` green; `make e2e` green
 (now including the campaign journeys); `make e2e-mail` green; `make guide-check` run
-and its skips read; the pending migrations read and applied to the chosen database;
-4.11 done there.
+and its skips read; the pending migrations read and applied to the chosen database
+(0020 to 0024 by then); stages 12 to 15 complete, with 12.8 and 14.5 run. 4.11 is
+**not** done there for the first campaign: the earlier refusals are nevermisscall's
+and are carried in at 18.2. The business's own seed is in place (12.5).
 
 **9.3 The real campaign.** 🔴 The operator runs their own campaign from signing in to
 pressing the button. The live keys are set by the operator. The address check on the
@@ -1147,7 +1206,7 @@ real list and the real mailing are each a 🔴 act with its own yes.
 
 ### Stage 10 — the reports
 
-**10.1 The owner's counts.** 🔴 Migration 0020: `mailing_counts` (mailing, variant,
+**10.1 The owner's counts.** 🔴 Migration 0025: `mailing_counts` (mailing, variant,
 kind — `code_calls` or `customers` — count, value in cents, the date it covers to,
 reported at). Writer: `record_counts`. Reader: the report. `clean_db` truncates it.
 `service/reports.py`: `record_counts(...)`. A later report for the same mailing and
@@ -1157,6 +1216,10 @@ kind is a new row; the latest is the figure.
 
 **10.2 The verdict.** 🟡 `derivation/readout.py`, pure.
 
+- A mailing answered by phone only, whose card carries no offer code (15.2), has no
+  verdict: the readout states "this mailing cannot be measured" and shows the owner's
+  own count of new customers. `verdict` is not called for it. A mailing with a page is
+  always measured by the page, with or without an offer code.
 - `verdict(cost_cents, customers, worth_cents) -> "yes" | "no" | "too_soon"`. With no
   customers the cost of a customer is unbounded, which is `no`. The result is
   `too_soon` when the answer with one more customer, or with one fewer (never below
@@ -1183,8 +1246,10 @@ declined address check is stated.
 **10.4 The two pages.** 🟡 `web/ui/templates/report.html`, `readout.html`. One chart
 each, drawn as inline SVG by the template. `write_readout(campaign_id, wave_id,
 explanation)` puts the code's numbers and verdict, any fit warning the owner went
-past, any overrule recorded in the card's `variant.json`, and the guide's explanation into a page in `reports/`; an existing readout is
-never overwritten (`readout_exists`). The explanation is shown as text.
+past, any overrule recorded in the card's `variant.json` or in the campaign's log
+(14.1), and the guide's explanation into a page in `reports/`; an existing readout is
+never overwritten (`readout_exists`). The explanation is shown as text. Writing a
+readout is a row in the log.
 - *Tests (A):* the page holds the verdict the pure function gave; a second write is
   refused; the guide's text cannot change a number, because the numbers are not in
   what the guide writes; the fit warning and an overrule appear.
@@ -1192,7 +1257,9 @@ never overwritten (`readout_exists`). The explanation is shown as text.
 **10.5 The guide's part.** 🟡 `LOOK`: `what_happened`, `get_verdict`. `MAKE`:
 `record_counts`, `write_readout`, `record_card_arrived` (the day the owner's own card
 came, kept as a note on the seed contact through the existing `record_note`). On a
-reading date the guide asks the two questions of `report-flow.md` step 4.
+reading date the guide asks the two questions of `report-flow.md` step 4; the offer
+code question is asked only when the card carries one. From 16.1 the same questions
+are in the note the guide emails.
 - *Tests (A):* the list in 8.3's test gains these five (and `end_campaign` in 11.1). (J): the three journeys are
   extended through steps 23 to 31, each with its own case's figures: three readouts
   for case 1, the first two too soon, the third yes.
@@ -1202,12 +1269,16 @@ reading date the guide asks the two questions of `report-flow.md` step 4.
 **11.1 Ending, and the rest.** 🟡 `MAKE` tool `end_campaign(lesson)`. A new mailing or
 cycle on a list is refused (`list_resting`) for `LIST_REST_MONTHS` (default 6) after
 the last mailing of its finished cycle. The ended page needs nothing: it follows the
-offer's date (C17).
+offer's date (C17). The lesson is a row in the log and a line in the business's file,
+and the brief of the business's next campaign carries it (16.2). With stage 17 the
+rest is kept for each slice, and the list's standing (17.5) is stated when a campaign
+ends.
 - *Tests (A):* a resting list refuses a cycle and accepts one after the rest. (J):
   step 32 of each journey.
 
 **11.2 Export.** 🔴 `service/export.py`: `export_campaign(campaign_id, dest_dir)`, and
-`campaign export` on the command line. Writes the list with each record's source, the
+`campaign export` on the command line. It exports one business's own data and nothing
+of another's (12.7 covers it). It also writes the campaign's log. Writes the list with each record's source, the
 source's licence, its set-aside reason if any, and its do-not-contact mark; the
 set-aside file; the cards and the page; the leads; the reports; and the record of what
 was mailed and what came back. It writes real contact data to a file, so its plan is
@@ -1224,7 +1295,7 @@ approved on its own.
 |---|---|---|---|
 | Unit | `tests/unit/` | `make test` | Pure functions, the checkers, the adapters, the request built for each vendor, the layering |
 | Acceptance | `tests/acceptance/` | `make test` | Each verb's decided behaviour, on `mailengine_test`, arranged through verbs |
-| Journey | `tests/e2e/test_campaign_journey.py` | `make e2e` | The three use cases end to end with fakes |
+| Journey | `tests/e2e/test_campaign_journey.py` | `make e2e` | The three use cases end to end with fakes; from 15.2 a fourth, a call-only card with no offer code |
 | Mail | `tests/e2e/test_journey.py` | `make e2e-mail` | The real printer on its test key (un-parked at 9.0) |
 | Integration | `tests/integration/` | `make integration` | The real directory, read-only; skip-or-fail |
 | Model | `tests/model/` | `make guide-check` | The real model honours the contracts; costs money; the operator runs it |
@@ -1242,9 +1313,17 @@ under test.
 6. An export never drops a do-not-contact mark (11.2).
 7. The places that name the intake tables match the decided table (4.4).
 8. The layers import only downward, and adapters are built only at the edge (3.3).
+9. Nothing of one business is read or written on behalf of another, for every table
+   the ownership map calls a business's own (12.1, 12.7).
+10. A refusal made to one business never marks another's contact, and survives
+    deletion and a fresh fetch for the business it was made to (12.4).
+11. What prints is a subset of what was approved (14.4).
+12. A row of the log is never changed or removed (14.1).
+13. Each of the six rules refuses before and allows after (15.1).
 
 **Every seam is run for real once:** the printer's QR code (2.3), the model (3.2, 3.9),
-the directory (4.1, 4.2, 4.12), the public domain and email (5.7), all together (9.1).
+the directory (4.1, 4.2, 4.12), the public domain and email (5.7), all together (9.1);
+two businesses side by side (12.8), and an opt-out between approval and print (14.5).
 
 **What is not tested by machine,** and is checked by the operator instead: whether the
 guide's advice is good, and whether a card looks right in print.
@@ -1253,17 +1332,17 @@ guide's advice is good, and whether a card looks right in print.
 
 | # | Open | Blocks | Whose |
 |---|---|---|---|
-| 1 | The swap of the landing page and the cycle in the approved stage order | Stage 5 | The operator |
+| 1 | ~~The swap of the landing page and the cycle in the approved stage order~~ Agreed; both stages are built | — | Settled |
 | 2 | How good the directory is for the businesses the operator wants to mail | 4.2 onward | Measured in 4.1; the operator decides |
 | 3 | The true price of a card | 6.5 | The operator |
 | 4 | Hosting, the shared domain, the certificate, the private host's name | 5.7, stage 9 | The operator |
 | 5 | The printer's QR placement, and whether a per-card address needs a higher plan | 2.3's mapping | Settled on the test key |
 | 6 | Where the real campaign runs, and who runs the nightly there (9.0) | Stage 9 | The operator |
-| 7 | Which database holds the earlier refusals to carry in (4.11) | 4.12 | The operator |
-| 8 | Which of the three use cases the real campaign is | 9.3 | The operator |
+| 7 | ~~Which database holds the earlier refusals to carry in (4.11)~~ The older production database, carried in at 18.3 for nevermisscall | — | Settled 2026-12-12 |
+| 8 | ~~Which of the three use cases the real campaign is~~ Case 3, a page and a phone call (`decisions.md`, 2026-12-11). PRD §9 also requires it: done needs a page visit and a form response | — | Settled |
 | 9 | What privacy wording a page that collects a name and number must carry | 9.3 | The operator, with counsel |
 | 10 | How long a lead is kept | Production, not the first campaign | The operator |
-| 11 | How the two lines of migration numbers (this branch's and `contact-engine`'s) meet | Any merge | The operator |
+| 11 | ~~How the two lines of migration numbers meet~~ Settled 2026-12-12: `dm-chatbox` is the line of development and `contact-engine` is to be removed (§10) | — | Settled |
 
 ## 9. Review record
 
@@ -1310,3 +1389,637 @@ confirmed.
 The major findings fell from 19 to 2, and both of round 2's were corrected. What
 remains open is listed in §8 and is the operator's to decide, not an error in the
 plan.
+
+## 10. The work added by the design review of 2026-12-12
+
+The operator's design review (`decisions.md`, 2026-12-12) rewrote the product
+description (`PRD.md`) and added the stages below. **Nothing here is built.** The
+ground rules of §2 apply unchanged: every sub-step carries its tier, a stage's
+acceptance tests are shown together and approved once, and each 🔴 item is still
+approved on its own, as a written plan with exact SQL where there is any.
+
+**Where this sits.** Stage 9 was begun (the rehearsal script, the campaign checkout).
+Its real mailing (9.3) now waits for stages 12 to 15. Stages 10 and 11 stand, and
+stage 17 adds to stage 11.
+
+| Stage | What | Migrations | Shown at the end |
+|---|---|---|---|
+| 12 | Each customer's data kept apart | 0020 | The same plumber fetched for two businesses is two records; every crossing test fails to cross |
+| 13 | Three fixes | — | A model failure said in the conversation; `app` refused as a page name; "done" cannot race a turn |
+| 14 | The record, and what is approved is what prints | 0021, 0022, 0023 | The log of one rehearsal campaign; a mailing that prints exactly the approved audience less one new opt-out |
+| 15 | The six rules; the offer code as advice; the owner's third sign-off; slices kept | 0024 | The guide refused when it skips a step; an untraceable card mailed with the choice in the log; a refusal taken by phone recorded by the owner |
+| — | **Stage 9.3: the first real mailing** | — | — |
+| 16 | Before the second mailing: the emails, the brief, the neutral turns | 0026 | A note in the operator's inbox; a sitting started from a brief no model wrote |
+| 17 | Before a list is mailed again: the next slice, the rest, the refresh, the running total | — | The second slice of a list planned; a refreshed slice with what changed |
+| 18 | One tool: the calling program retired, the old data removed | 0027 | One codebase on `main`; the old databases gone, on the operator's word |
+
+Migration numbers are in build order (§4). Stage 10's `mailing_counts`, planned as
+0020 before the review, is 0025. **The SQL shown in these stages is a draft.** Each
+migration is still approved as exact SQL at the time it is written, after the target
+database's applied migrations are read (§2, rule 10).
+
+**The word for a customer in the code is `business`.** `businesses.id` is the unit of
+separation. An account that holds several businesses belongs to the third phase.
+
+### Stage 12 — each customer's data kept apart
+
+PRD SR-1. Built first, so that the first real list lands in the right shape. The whole
+stage is planned as one written plan for the operator before 12.2 is started.
+
+**What is true today** (read in the code on 2026-12-12):
+
+- `contacts` has no business. The loader finds an existing contact by phone alone
+  (`service/contacts.py`, `_resolve_group`), so the same business fetched for two
+  customers becomes one shared row. A unique index, `contacts_phone_unique` (one row
+  for each phone that is not a seed), enforces the same thing in the database. It is
+  created by `jobs/migrate_grain.py`, not by a migration, so a database has it only if
+  that job was run there; `mailengine_chatbox_dev` has it.
+- `contacts.seed_key` is unique across the table, so two businesses cannot each have
+  a seed under the same key.
+- `variants.name` is unique across the table. A card is stored as
+  `<campaign-slug>-<card-name>` (C20), so two businesses with a campaign of the same
+  name collide.
+- `intake_overture.list_key` is unique across the table, so the same directory record
+  cannot be held for two customers at all.
+- `suppression_tombstones` and the do-not-mail mark carry no business. The loader and
+  `carry_refusals` match a tombstone by phone or list key alone.
+- `list_fetches` has no business, and `find_fetch` reuses any earlier fetch with the
+  same source, release, and criteria.
+- A seed contact (the owner's own address) has no business and rides every mailing.
+- `waves.name` is unique across the database among mailings that are not cancelled
+  (`waves_name_active_key`), with the same collision.
+- `lists`, `campaigns`, `leads` carry a business. `waves`, `variants`,
+  `campaign_messages`, `campaign_jobs` reach one through their campaign; `pieces` and
+  `events` through their contact.
+
+**What the two databases hold** (read on 2026-12-12, read-only; both are at 0019):
+
+| Database | Holds |
+|---|---|
+| `mailengine_campaign` | One seed contact. No business, campaign, list, fetch, tombstone, or message. Nothing to convert. |
+| `mailengine_chatbox_dev` | Left from building stages 1 to 8: 4 businesses, 6 campaigns, 5 lists from 4 fetches, 177 contacts, 1 tombstone. None of it real. |
+
+**12.0 The development database's leftovers.** 🔴 The 177 contacts in
+`mailengine_chatbox_dev` were loaded with no business, and some may sit on the lists
+of more than one. They cannot be given to one business without guessing. The plan
+assumes the database is dropped and made again from `template0` with this branch's
+migrations, since it holds nothing real. Dropping a database is the operator's word at
+that moment (§10.2, row 12). The one seed in `mailengine_campaign` is given to the
+first business when that business is created (12.5).
+
+**12.1 The ownership map.** 🟡 `domain/ownership.py`: every table is named once, as a
+business's own (with the column that names the business, or the one parent row
+through which it is reached: a mailing through its campaign, a piece through its
+contact) or as the
+system's (`users`, `login_links`, `sessions`, `_yoyo_*`, and the older engine's tables
+until stage 18).
+- *Test (U):* every table in the database is in the map; a table added by a later
+  migration and not classified fails the suite.
+
+**12.2 The columns.** 🔴 Migration 0020. It adds columns and narrows four uniqueness
+rules; it removes no column and no row.
+- `business_id`, **optional**, on `contacts`, `intake_overture`, `list_fetches`, and
+  `suppression_tombstones`. Empty means a row of the older engine, which has no
+  customer until stage 18 removes it.
+- One row for each phone **within a business**; the older rule stays for rows with no
+  business.
+- A seed key, a directory record, a card's name, and a mailing's name are each unique
+  within their business or campaign, not across the database.
+
+```sql
+-- 0020.business-isolation.sql   (draft)
+alter table contacts               add column business_id uuid references businesses(id);
+alter table intake_overture        add column business_id uuid references businesses(id);
+alter table list_fetches           add column business_id uuid references businesses(id);
+alter table suppression_tombstones add column business_id uuid references businesses(id);
+
+-- one row for each phone: across the older engine's rows, and within each business
+drop index if exists contacts_phone_unique;
+create unique index contacts_phone_unique on contacts (phone_e164)
+  where phone_e164 is not null and is_seed = false and business_id is null;
+create unique index contacts_business_phone_unique on contacts (business_id, phone_e164)
+  where phone_e164 is not null and is_seed = false and business_id is not null;
+
+-- a seed key within a business
+alter table contacts drop constraint contacts_seed_key_key;
+create unique index contacts_seed_key_key on contacts (seed_key)
+  where business_id is null;
+create unique index contacts_business_seed_key on contacts (business_id, seed_key)
+  where business_id is not null;
+
+-- a directory record within a business
+alter table intake_overture drop constraint intake_overture_list_key_key;
+create unique index intake_overture_list_key_key on intake_overture (list_key)
+  where business_id is null;
+create unique index intake_overture_business_list_key on intake_overture (business_id, list_key)
+  where business_id is not null;
+
+-- a card's name and a mailing's name within their campaign
+alter table variants drop constraint variants_name_key;
+create unique index variants_name_key on variants (name) where campaign_id is null;
+create unique index variants_campaign_name_key on variants (campaign_id, name)
+  where campaign_id is not null;
+drop index waves_name_active_key;
+create unique index waves_name_active_key on waves (name)
+  where status <> 'cancelled' and campaign_id is null;
+create unique index waves_campaign_name_active_key on waves (campaign_id, name)
+  where status <> 'cancelled' and campaign_id is not null;
+
+create index contacts_business_idx        on contacts (business_id) where business_id is not null;
+create index intake_overture_business_idx on intake_overture (business_id);
+create index list_fetches_business_idx    on list_fetches (business_id, source, release);
+create index suppression_tombstones_business_phone_idx
+  on suppression_tombstones (business_id, phone_e164) where phone_e164 is not null;
+create index suppression_tombstones_business_list_key_idx
+  on suppression_tombstones (business_id, list_key) where list_key is not null;
+```
+
+- To check before it is approved: every place that relies on one of the four narrowed
+  rules by name. `ensure_seed_contacts` upserts on `seed_key` (`on conflict
+  (seed_key)`), the one upsert in the load and list code; it names its rule, so it
+  changes with this migration (12.5). Intake rows are inserted plainly. `tests/acceptance/test_intake_split_schema.py` and
+  `test_grain_swap_guard.py` (frozen) read these index names and are run unchanged.
+- Applied to `mailengine_test` by the suite, then to `mailengine_chatbox_dev` and
+  `mailengine_campaign`, each after reading its applied migrations (§2, rule 10). Both
+  hold no real list yet; that is checked, not assumed, before applying.
+
+**12.3 The load path.** 🔴 `load_list(csv_path, source, business_id=None)`:
+- With a business: an existing contact is looked for **within that business**; a
+  created contact, its intake rows, and the tombstones consulted are that business's.
+- Without one, the older engine's behaviour is unchanged, to the row.
+- `build_list` passes the campaign's business and refuses a fetch that belongs to
+  another (`not_your_fetch`).
+- *Tests (A, `test_isolation_load.py`):* the same file loaded for two businesses gives
+  two sets of contacts with no id in common; loading twice for one business attaches
+  and does not duplicate; a do-not-mail mark in business 1 does not mark business 2's
+  contact; the older suites pass unchanged.
+- **The chatbox's own frozen suites load lists with no business today**
+  (`test_lists.py`, `test_cycle.py`, the campaign journey). They go through
+  `build_list`, which now passes the campaign's business, so their cases should hold
+  as written. If one does not, it is shown to the operator before it is touched.
+
+**12.4 Do not contact.** 🔴 `suppress` writes the tombstone with the contact's
+business. The loader's tombstone lookup and `carry_refusals(rows, business_id)` match
+within the business. The stop link needs no change: it reaches the contact through
+the card's code, and the contact is now one business's own.
+- *Tests (A):* an opt-out on business 1's page leaves business 2's contact for the
+  same plumber mailable; after the contact is deleted and the list fetched again for
+  business 1, the new contact arrives unmailable; the same re-fetch for business 2
+  arrives mailable; a carried refusal lands on the business it was carried for and no
+  other. The invariant of 4.6 (no audience ever contains a do-not-mail contact) is
+  run for two businesses side by side.
+
+**12.5 The audience.** 🔴 `_audience_where` gains an always-on clause: a mailing that
+belongs to a campaign selects only contacts of that campaign's business; a mailing
+with no campaign selects only contacts with no business. `resolve_audience` adds only
+the seeds of the same business.
+- `ensure_seed_contacts(seeds, business_id=None)`; `make seed-contacts` takes the
+  business. The owner's own card (PRD §6, rule 6) is that business's seed.
+- *Tests (A):* a rule that names another business's list resolves to nobody; a
+  mailing for business 1 never includes business 2's seed; the three frozen audience
+  suites pass unchanged.
+
+**12.6 Fetches and files.** 🟡 `record_fetch` and `find_fetch` take the business; a
+fetch is found again only for the same business. Fetched files are written under the
+business's own folder in `DIRECTORY_ROOT`, as campaign files already are in
+`CAMPAIGNS_ROOT`.
+- *Tests (A):* the same criteria for a second business fetch again and write a second
+  file; for the same business they reuse the first.
+
+**12.7 Nothing crosses.** 🟡 `tests/acceptance/test_isolation.py`: two businesses, each
+with a campaign, a list from the same fixture, a card, a mailing, a response, a lead,
+and an opt-out. For each table the map calls a business's own, and for each verb and
+each of the guide's tools that reads or writes it, the test asks on behalf of business
+1 with business 2's ids and expects a refusal or nothing: the list report, the
+audience preview, the approval, the address check, the landing view, the leads, the
+export, the conversation, the jobs.
+- The guide's tools already take the business from the campaign and no id from the
+  model (`guide/tools.py`); the test pins that.
+- **Not in this stage:** tying a signed-in user to a business. Only the operator signs
+  in until the third phase (`chat-flow.md` §7).
+
+**12.8 Run for real once.** 🔴 (it loads a fetched list into a database, as 4.12 did) In `mailengine_chatbox_dev`: one small slice of the
+directory fetched for two made-up businesses. Shown: two files, two sets of contacts,
+no shared id, and an opt-out in one that the other does not see.
+
+### Stage 13 — three fixes
+
+**13.1 A model failure is said in the conversation.** 🟡 `chat-flow.md` §5.
+- `guide.loop.say` turns `ModelRefused`, `ModelCutOff`, `BadToolInput`, and an error
+  from the provider's library (wrapped at the seam as one `ModelUnreachable`, so no
+  vendor name passes the seam) into a stored guide message in plain words and a normal
+  end of the turn. The owner's message is kept. What the guide had already said in
+  that turn is kept.
+- A failed close of the previous sitting no longer stops the owner's next message: the
+  message is stored first, and the close is tried again at the next one.
+- *Tests (A, `test_web_chat.py`):* a scripted model that raises each of the four gives
+  an error the owner can read, a stored owner message, and a campaign that takes the
+  next message; a sign-off pane already showing can still be pressed with the model
+  down.
+
+**13.2 Reserved page names, and the host.** 🟡
+- `claim_page_name` refuses `app`, `www`, `api`, `admin`, `mail`, and the first label
+  of `PRIVATE_HOST` (`reserved_page_name`).
+- The public application answers only when the host is `<page-name>.<LANDING_DOMAIN>`;
+  anything else is the plain not-found page.
+- *Tests (A):* each reserved name is refused; a request for
+  `smith.<another domain>` is not found; the existing landing suite passes.
+
+**13.3 "Done for today" takes the campaign's lock.** 🟡 `close_sitting` runs inside
+`campaign_lock`; a turn in progress makes the button answer "busy", as a second
+message does.
+- *Test (A):* a close during a held lock is refused and the state file is untouched.
+
+### Stage 14 — the record, and what is approved is what prints
+
+**14.1 The log.** 🔴 Migration 0021: `campaign_log`: an id in order, the campaign,
+the time, who (`guide`, `owner`, `system`, and for the owner the signed-in address),
+the action's name, and its details as data. A trigger refuses any update or delete.
+```sql
+-- 0021.campaign-log.sql   (draft)
+create table campaign_log (
+  id          bigint generated always as identity primary key,
+  campaign_id uuid not null references campaigns(id),
+  at          timestamptz not null default now(),
+  actor       text not null check (actor in ('guide', 'owner', 'system')),
+  actor_email text,
+  action      text not null,
+  detail      jsonb not null default '{}'
+);
+create index campaign_log_campaign_idx on campaign_log (campaign_id, id);
+
+create function campaign_log_is_append_only() returns trigger language plpgsql as $$
+begin
+  raise exception 'campaign_log is append-only';
+end $$;
+create trigger campaign_log_no_change before update or delete on campaign_log
+  for each row execute function campaign_log_is_append_only();
+```
+
+- `clean_db` empties it with `truncate`, which a row trigger does not stop. In a real
+  database nothing truncates it.
+- `log_action(campaign_id, actor, action, detail)` in `service/campaigns.py` is the
+  one writer.
+- Written by: `run_tool` for every tool the guide runs (its name, its inputs, whether
+  it was refused and why); each of the three sign-off routes (for a mailing, the
+  fingerprint, the count, and the price); `record_fit_check` when the owner goes past
+  a warning; `decline_check`; a card or page loaded over the designer's advice.
+- No page shows it yet. The guide gets one `LOOK` tool, `read_log`.
+- *Tests (A):* a scripted campaign leaves the expected rows in order; an update and a
+  delete are refused by the database; a refused tool is logged as refused; the
+  invariant of 3.3 gains "no tool writes the log directly".
+
+**14.2 What the guide costs.** 🔴 Migration 0022: on `campaign_messages`, the four
+usage counts and the model's name, filled on each guide message. The designer's and
+the page builder's usage is added to the turn that called them.
+```sql
+-- 0022.guide-cost.sql   (draft)
+alter table campaign_messages
+  add column input_tokens       integer,
+  add column output_tokens      integer,
+  add column cache_read_tokens  integer,
+  add column cache_write_tokens integer,
+  add column model              text;
+```
+
+- Empty on owner and tool rows and on guide rows written before this migration.
+- `campaign_cost(campaign_id)` totals them; `make console` shows it for a campaign.
+  Tokens are stored, not money: the price of a token changes and is applied when the
+  total is shown.
+- *Tests (A):* a scripted turn with known usage stores it; a turn that calls the
+  designer stores the sum.
+
+**14.3 The approved audience is kept.** 🔴 Migration 0023: `wave_audience (wave_id,
+contact_id)`, written by `approve_wave` in the same transaction as the approval, and
+`waves.approved_price_cents`.
+```sql
+-- 0023.approved-audience.sql   (draft)
+create table wave_audience (
+  wave_id    uuid not null references waves(id),
+  contact_id uuid not null references contacts(id),
+  primary key (wave_id, contact_id)
+);
+alter table waves add column approved_price_cents integer check (approved_price_cents >= 0);
+```
+
+- The price is `LOB_COST_CENTS` (C12), which the operator sets to the printer's true
+  price for the card (0.1). It is what the pane shows and what is stored. What the
+  printer in fact charged is read from the pieces in the report (10.3); a difference
+  between the two is shown there.
+- The fingerprint gains the price for each card. A changed price makes the approval
+  stale, as a changed audience does. `approve_mailing` always passes a fingerprint;
+  the older `approve_wave` still accepts a call without one until stage 18.
+- A cancelled or re-approved mailing replaces its stored audience in the same
+  transaction.
+- *Tests (A):* approving stores exactly the previewed contacts and the price; the
+  fingerprint differs when only the price differs.
+
+**14.4 Print sends only who was approved.** 🔴 `execute_wave`, for a mailing that has
+a stored audience: the pieces are the stored contacts that still pass the always-on
+clauses today (not marked, not undeliverable, not suppressed), plus the business's
+seeds. Nobody else. `DRIFT_TOLERANCE` no longer applies to such a mailing; a mailing
+approved the old way keeps the old rule until stage 18.
+- The report says how many were approved, how many were sent, and how many left and
+  why.
+- *Tests (A, a new file beside `test_execute_wave.py`):* a contact who opts out after approval is not
+  sent; a contact added to the list after approval is not sent; a contact whose mark
+  could not have been known is still sent; a killed drop resumes to the same set. The
+  invariant "a do-not-mail contact is never sent" is run across approval and print.
+- **A frozen suite pins the 10% rule** (`tests/acceptance/test_execute_wave.py`). It stays for mailings without a stored
+  audience; the new behaviour has its own test. Shown to the operator first.
+
+**14.5 Run for real once.** 🟢 Case 3 of `scripts/campaign-rehearsal.sh` (9.1) is run
+on its throwaway database with the printer's test key: the log is read back, and one
+contact opts out between approval and print. Nothing prints. The whole rehearsal is
+run again after stage 15 (9.1).
+
+### Stage 15 — the six rules, the owner's sign-offs completed, and slices
+
+**15.1 The rules in code.** 🟡 PRD §6. Each is a check inside the verb, answered from
+the log and the database, and refused with a code the guide can explain.
+
+| # | Rule | Verb that refuses | Code |
+|---|---|---|---|
+| 1 | No card work before the fit check is recorded | the designer's call (`design_card`), `load_card` | `no_fit_check` |
+| 2 | No fetch before the kind of business, the area, and the monthly amount are agreed | the fetch the guide starts (`fetch_list`) | `list_not_agreed` |
+| 3 | No approval asked before the proof of that exact card was shown | `request_mailing_approval` | `proof_not_shown` |
+| 4 | No approval asked before the address check was done or declined | `request_mailing_approval` | `check_not_decided` |
+| 5 | No approval asked before the response is decided | `request_mailing_approval` | `no_response_mode` (the designer already refuses with it; extended) |
+| 6 | Every mailing includes a card to the owner's own address | `approve_mailing` | `no_seed` |
+
+- **What code can check, and what it cannot.** Whether the owner said yes is in the
+  conversation, and code does not read the conversation. Code checks what was shown
+  and recorded. For rule 2: the preview of those exact criteria was shown in the pane
+  (a row in the log, written by the pane's route), and the monthly amount is recorded.
+  For rule 3: the proof of the card with that checksum was shown (a row in the log).
+  That the guide asks and waits for the owner's yes stays in its instructions and in
+  `make guide-check`.
+- **The monthly amount is recorded before the fetch.** A `MAKE` tool,
+  `record_monthly_amount(cards)`, writes it to the log; `plan_cycle` takes its size
+  from it unless one is given. Today the amount first appears at `plan_cycle`, after
+  the fetch.
+- **Frozen suites reach these steps without the earlier one** (cases in
+  `test_guide_tools.py`, `test_designer.py`, `test_web_approval.py`, and the journey
+  that load a card or ask for an approval with no fit check, no shown proof, or no
+  seed). Each such case gains the missing step in its arrangement; no assertion is
+  loosened. Shown to the operator first.
+- *Tests (A, `test_step_rules.py`):* each rule, refused before and allowed after; a
+  changed card after its proof was shown is refused until the new proof is shown;
+  changed criteria after the preview are refused until previewed again.
+- 🟢 `guide/prompts/guide.md` and the rehearsal script are brought into line; the two
+  slips of the first real day (the misnamed address-check buttons, the card loaded
+  without the spoken review) are added to `make guide-check`.
+
+**15.2 The offer code is advice.** 🟡 PRD FR-6. No new response mode is added: the
+three that exist (`page`, `call`, `both`) stay, and so does the column's rule.
+- `check_card` still reports `no_offer_code` for `call` and `both`, as advice
+  (`refuses` false). The designer says once what is lost and offers the code.
+- Loading a card that carries the advice is a row in the log (the owner's choice).
+  There is no message box.
+- A card for `page` or `both` must still carry its code and QR block; that refusal is
+  unchanged.
+- The mailing "cannot be measured" (10.2) exactly when the mode is `call` and the
+  approved card has no offer code.
+- **`docs/card-design-rules.md` and `docs/page-design-rules.md` change with this step,
+  not before.** The designer and the page builder read them on every call, so they
+  are instructions, not description. Two edits wait for the code: in the card rules,
+  §2's first row stops naming "a response could not be traced" as something nobody
+  can overrule; in both files the comparison rules are marked as not in the first
+  version. Until then the rules and the checker agree with each other, as built.
+  `make guide-check` is run after the edit.
+- **A frozen suite pins `no_offer_code` as a refusal** (`tests/acceptance/test_cards.py`;
+  also the disposable `tests/unit/test_card_check.py`). Those cases change from
+  "refused" to "loaded, with the advice recorded". Shown to the operator first.
+- *Tests (A):* a call-only card with no code loads and the choice is in the log; a
+  page card with no QR block is still refused. (J): a fourth journey, call only with
+  no offer code, through to a readout that says it cannot be measured (extended when
+  stage 10 is built).
+
+**15.3 The owner records a request not to be mailed.** 🔴 The third thing that gets a
+message box (PRD FR-7). A reader who phones, or who opened a page with no code, is
+told to ask the business; today the owner then has no way to record it.
+- `ASK` tool `request_do_not_mail(search)`: finds the business's own contact by phone
+  or name and sets the pane.
+- `GET /campaigns/{id}/pane/do-not-mail/{contact_id}`: the business's name and
+  address, what the mark does, and a button.
+- `POST /campaigns/{id}/do-not-mail/{contact_id}`: checks that the contact is this
+  campaign's business's, then calls the existing `suppress(contact_id, "mail",
+  reason)`. A row in the log.
+- **A mark is only ever added.** `suppress` is permanent by design and there is no
+  verb to remove a mail mark; nothing here adds one. "Changing a do-not-contact mark"
+  in the PRD means this.
+- *Tests (A, `test_web_do_not_mail.py`):* the button marks the contact, writes the
+  tombstone for this business, and logs it; another business's contact is refused;
+  the invariant of 3.3 covers "the guide cannot mark".
+
+**15.4 The businesses beyond the size are kept.** 🔴 Migration 0024:
+
+```sql
+-- 0024.list-slices.sql   (draft)
+alter table list_members add column slice integer check (slice > 0);
+create index list_members_slice_idx on list_members (list_id, slice);
+```
+
+- `plan_cycle` stops deleting the members beyond the size. It numbers every ready
+  member in the fixed order it already uses, `size` to a slice, and plans the cycle
+  for slice 1. The audience rule of each mailing names the list and the slice.
+- This is here, before the first real mailing, and not in stage 17, so that the first
+  real list is never trimmed away: what is deleted cannot be brought back without a
+  new fetch.
+- **Frozen suites pin the trim** (`tests/acceptance/test_cycle.py`, `test_lists.py`,
+  and the campaign journey): their "trimmed once" cases change to "kept as slices",
+  and the list report's "trimmed" count becomes "waiting". Shown to the operator
+  first.
+- *Tests (A):* 700 ready contacts and a size of 300 give slices of 300, 300, and 100
+  and delete nobody; all three mailings of the cycle go to slice 1; the audience of a
+  mailing never contains a member of another slice.
+
+**15.5 The source and its terms, before the fetch.** 🟡 PRD FR-3. The list preview's
+pane names the source, its release, and its terms of use in one or two plain
+sentences, kept with the directory's adapter. The fetch's row in the log names them.
+- *Test (A):* the preview pane shows the terms; the fetch is logged with them.
+
+**The lead email stays a form field,** as built at 5.4, and is the one thing the owner
+types outside the conversation: an address the guide must never be able to set,
+because the guide reads text it did not write. It spends nothing and gets no message
+box.
+
+**Then stage 9.3, the first real mailing,** with the gate of 9 unchanged.
+
+### Stage 16 — before the second mailing is due
+
+**16.1 The guide's emails.** 🟡 PRD FR-11. `jobs/nightly.py` gains one step. For each
+campaign, a note is sent for two reasons and no others:
+- **A sign-off is waiting:** a pane with a button has been showing since the last
+  run, or a planned mailing falls due within a week and is not yet approved.
+- **A report is ready:** a mailing has reached its reading date. This note asks for
+  the owner's counts.
+
+One note for each reason and each mailing, once; a row in the log says it was sent.
+Sent through the `Mailer` seam (`seams/mailer.py`, `SmtpMailer`), which sends to an
+address; the partner sender is not used.
+- **Who it goes to:** the addresses allowed to sign in (`users`). Through the first
+  two phases that is the operator, who is the one person who can follow the link. It
+  does not go to the business's lead email: that address may not exist, and in the
+  second phase it belongs to an owner who cannot sign in. The third phase ties a
+  signed-in person to their business, and the note follows.
+- *Tests (A):* each reason sends one note and not a second; nothing is sent for an
+  ended campaign; no note goes to a lead email.
+- **Open:** who runs the nightly in the campaign checkout (§8, row 6) decides whether
+  these notes go out without the operator.
+
+**16.2 The brief.** 🟡 `chat-flow.md` §1. `guide/brief.py` assembles the brief from
+the database and the log: the question, the fit check and any warning, the list and
+its counts, the card and its version, how readers respond, what is approved, what is
+due and when, and the last ten rows of the log. The guide's own notes are a short
+section, written at the close of a sitting through one tool, `write_notes`, limited
+in length, with each version kept as a row in the log.
+- The state file is no longer written by the model. `read_state` and `write_state`
+  go; the file in the campaign's folder becomes a copy of the brief, for a person to
+  read.
+- **Frozen suites pin the model-written state file** (`test_campaigns.py`,
+  `test_guide_loop.py`, `test_guide_tools.py`, `test_web_chat.py`, `test_designer.py`,
+  the campaign journey; and 13.3's own test). Their cases change from "the state file
+  holds what the model wrote" to "the brief holds what the database and the log say".
+  Shown to the operator first.
+- *Tests (A):* a campaign at each step of the strip gives the expected brief with no
+  model involved; notes over the limit are refused; a new sitting starts from the
+  brief; an old version of the notes can be read back.
+
+**16.3 Turns in a shape of our own.** 🔴 Migration 0026. The neutral turn is a type of
+our own beside `Turn` (`domain/types.py`, as 3.1 put the others): words, a request to call a function (its name, its inputs, an id), and
+a function's result. `campaign_messages` gains `turn jsonb` in that shape;
+`blocks` stays as the provider's original, with the provider's name beside it.
+
+```sql
+-- 0026.neutral-turns.sql   (draft)
+alter table campaign_messages
+  add column turn     jsonb,
+  add column provider text;
+update campaign_messages set provider = 'anthropic' where role = 'guide' and blocks is not null;
+```
+
+- `turn` for the rows that exist is filled by a one-time job run through the adapter
+  (`jobs/campaign_cli.py`, `backfill-turns`), not in SQL: only the adapter knows how
+  to read its own blocks.
+- A sitting is replayed from `blocks` when the provider is the one that wrote it, and
+  from `turn` otherwise. Since the brief starts every sitting, a change of provider
+  takes effect cleanly at the next one.
+- The `strict` setting on a tool's specification (`guide/tools.py`), which exists for
+  an Anthropic limit, moves inside the Anthropic adapter.
+- *Tests (A):* a sitting written by one fake provider is continued by a second from
+  the neutral turns; the Anthropic adapter's suite passes unchanged; rows written
+  before the migration are filled by the one-time job and replay as before.
+
+### Stage 17 — before a list is mailed a second time
+
+Adds to stage 11. `list-flow.md` step 12. The slices themselves are kept from 15.4.
+
+**17.1 The next cycle.** 🟡 A campaign is one question, and the next slice answers the
+same question, so a later cycle belongs to the same campaign.
+- `plan_cycle` is allowed again when every mailing of the campaign's last cycle is
+  sent or cancelled; while one is still a draft or approved it refuses as today
+  (`cycle_exists`). It plans the lowest-numbered slice that is not resting.
+- The first cycle's mailings keep their names, `<campaign-slug>-<n>`. A later cycle's
+  are `<campaign-slug>-c<cycle>-<n>`.
+- *Tests (A):* a second cycle is refused during the first and planned after it, for
+  slice 2, with names that do not collide.
+
+**17.2 The rest, and taking turns.** 🟡 With 11.1: a slice rests for
+`LIST_REST_MONTHS` after its third mailing. Slice 1 comes round again only when every
+slice has had a turn and its own rest has passed. A slice that comes round again is
+refused (`slice_not_refreshed`) until 17.3 has been run for it since its rest began.
+- `LOOK` tool `list_calendar(list_id)`: each slice, where it stands, and when it is
+  next free.
+- *Tests (A):* the calendar for three slices over two rounds; a resting slice is
+  refused (`list_resting`); a slice due again is refused until refreshed.
+
+**17.3 The refresh.** 🔴 (it fetches and loads, as 4.6 did) `refresh_list(list_id)`:
+fetch again for the business; drop members now closed or gone; add new ones to the
+waiting slices; keep every mark and every responder out; return what changed, for the
+pane. A `MAKE` tool of the same name starts it as a job, as `fetch_list` does.
+- *Tests (A):* a fixture release with one closed, one moved, and two new businesses;
+  a member with a do-not-mail mark is not brought back; the invariant of 4.6 holds
+  after a refresh.
+
+**17.4 Responders stay out.** 🔴 (an audience key, as 6.2 was) The key of 6.2,
+`fresh_in_campaign`, already leaves out a contact who responded to a card of this
+campaign, and a later cycle is the same campaign (17.1), so a responder in slice 1
+stays out when slice 1 comes round. What is added: a contact who responded is not
+moved into a waiting slice by a refresh.
+- *Tests (A):* a contact who sent the form in cycle 1 is not in any mailing of a
+  later cycle of that campaign; a bare visit removes nobody.
+
+**17.5 The running total.** 🟡 `list_standing(list_id)`: what the list has cost so
+far, what the customers won from it are worth by the owner's count, and how many full
+cycles the total has been below break-even. A `LOOK` tool of the same name. The
+guide's three-step advice (`report-flow.md`, step 8) is in its instructions; code
+only states the figures.
+- *Tests (U):* the three cases, with made-up money.
+
+### Stage 18 — one tool, and the old data removed
+
+After the first real mailing. **Every step that destroys something waits for the
+operator's word at that moment; this plan is not that word.**
+
+**The order inside this stage matters.** 18.1 to 18.3 come before nevermisscall's
+first mailing: that business must hold every earlier refusal before it mails anyone.
+18.4 to 18.6 can wait as long as the operator likes; nothing else depends on them.
+The older engine keeps running from `main` and its own checkout until 18.2.
+
+**18.1 What the calling program is, in code.** 🟢 A written list for the operator of
+what goes and what stays, made by reading the imports, before anything is removed.
+Expected to go: `service/assignment.py`, `service/custody.py`,
+`service/dnc_snapshots.py`, `service/nudges.py`, the partner and DNC jobs, the
+partner report in `judgment/`, `workers/dnc-upload`, their routes, their tests, and
+their tables. Expected to stay: contacts, the intake adapters, do-not-contact, lists,
+cards, mailings, printing, the nightly's delivery and return steps.
+
+**18.2 The calling program stops, and the final backup is taken.** 🔴 On the
+operator's word: the production checkout's scheduled jobs are switched off, so the
+older database no longer changes; then one full backup of it, kept offline. Nothing
+is dropped here.
+
+**18.3 The requests not to be contacted are carried over.** 🔴 From that backup's
+database, read-only: every tombstone, and every do-not-mail and do-not-call mark that
+has no tombstone (4.11's rule). Loaded with `carry_refusals(rows, business_id)` for
+the nevermisscall business. Checked: the count carried equals the count read, and a
+sample of ten is looked up by hand.
+- Voice and SMS requests are carried as they are, although this product does not
+  call: the promise was made, and how long it must be kept is an open question (PRD
+  §13).
+
+**18.4 The calling code is removed.** 🔴 By the list of 18.1, with its tests. The
+frozen acceptance suites that go with it are removed with the operator's approval,
+named one by one.
+
+**18.5 The columns are tightened.** 🔴 Migration 0027, written from 18.1's list when
+that list is agreed, so its SQL is not drafted here: `business_id` becomes required on
+the four tables of 12.2; the older engine's tables, which are empty in the product's
+own database, are dropped from it; the "no business" branches of 12.3 to 12.5 and the
+old drift rule of 14.4 are removed.
+
+**18.6 The old data and the old branch.** 🔴 In this order, each on the operator's
+word: 18.3's check is repeated against the backup of 18.2; the older databases are
+dropped (`mailengine_prod`, `mailengine_dev`); `contact-engine` is deleted locally
+and on GitHub; `dm-chatbox` becomes `main`. `ingestion-app-1/` is left alone.
+
+### 10.1 What this review took out
+
+Two-card comparisons (the comparison test in the reports and the comparison rules of
+the card), tracked phone numbers, and video are not in the first version. A separate
+"for everyone" do-not-mail mark is not needed once marks are each customer's own.
+
+### 10.2 Open, and blocking a step
+
+| # | Open | Blocks | Whose |
+|---|---|---|---|
+| 12 | `mailengine_chatbox_dev` holds leftovers that cannot be given to one business (12.0) | 12.2 there | The operator's word to drop it and make it again; the plan assumes yes. (`mailengine_campaign` was read on 2026-12-12 and holds one seed and nothing else.) |
+| 13 | The reserved page names beyond the six listed | Nothing: 13.2 is built with the six | The operator may add more at any time |
+| 14 | Whether the log should also record what the owner typed, or only actions (the conversation is already kept) | 14.1 | The operator; the plan assumes actions only |
+| 15 | The length limit on the guide's notes | 16.2 | The operator; 1,500 characters proposed |
+| 16 | Who runs the nightly in the campaign checkout | 16.1's notes going out unattended; until answered they go out when the operator runs it | The operator (also §8, row 6) |
+| 17 | Where the product runs once `dm-chatbox` is `main`: the campaign checkout becomes production, or a new one | 18.6 | The operator |
+| 18 | How long a do-not-call request must be kept now that calling has ended | Nothing: 18.3 keeps them without limit until answered | The operator, with counsel |
+| 19 | Whether the frozen suites named in 12.3, 15.1, 15.2, 15.4, 16.2, and 18.4 may change | Each of those steps | The operator, each shown first |
+| 20 | The price of a token, for showing what the guide costs in money | Nothing: 14.2 stores tokens | The operator, when the total is first read |
