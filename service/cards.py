@@ -28,7 +28,7 @@ from seams.card_renderer import CardRenderer
 from service.campaigns import write_whole
 from service.card_check import BLEED_INCHES, Problem, check_card
 from service.page_check import check_page
-from service.queries import get_business, get_campaign
+from service.queries import campaign_made, get_business, get_campaign
 from service.waves import create_variant, update_variant
 
 _CARD_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -62,6 +62,22 @@ def _card_folder(folder: str, card_name: str) -> Path:
     if not root:
         raise RuntimeError("CAMPAIGNS_ROOT is not set")
     return Path(root) / folder / "cards" / card_name
+
+
+def campaign_progress(campaign_id: UUID) -> tuple[bool, bool, bool]:
+    """What the strip is decided from: whether the campaign has a list, a designed card
+    in its folder, and a designed card with its page."""
+    folder, _, _, _ = _campaign(campaign_id)
+    cards = _card_folder(folder, "x").parent
+    designed = [
+        card for card in (cards.iterdir() if cards.is_dir() else ())
+        if all((card / name).is_file() for name in _CARD_FILES)
+    ]
+    return (
+        campaign_made(campaign_id)[0],
+        bool(designed),
+        any((card / "page.json").is_file() for card in designed),
+    )
 
 
 def landing_host(campaign_id: UUID) -> str | None:

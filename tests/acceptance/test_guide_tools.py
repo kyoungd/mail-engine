@@ -551,3 +551,15 @@ def test_the_two_record_tools_say_how_things_stand_and_never_the_lead_address(
         "lead_email_is_set": True,
     }
     assert "leads@acme.example" not in business
+
+
+def test_set_business_gives_the_guide_the_refusal_of_a_name_in_words(clean_db):
+    create_business("Bolt Electric")
+    campaign_id = create_campaign(create_business("Acme Plumbing"), "Spring Push")
+    for name, code in (("   ", "bad_name"), ("Bolt Electric", "name_taken")):
+        result = _call(
+            _context(campaign_id), "set_business", name=name, phone=None, web_address=None,
+            licence=None, town=None,
+        )
+        assert result.is_error
+        assert result.content.startswith(f"{code}:") and len(result.content) > len(code) + 10

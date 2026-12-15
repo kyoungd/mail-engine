@@ -82,8 +82,12 @@ def render_landing(
 
 
 def _view(request: Request, code: str | None) -> LandingView:
-    host = request.headers.get("host", "")
-    view = landing_view(host.split(":")[0].split(".")[0].lower(), code)
+    host = request.headers.get("host", "").split(":")[0].lower()
+    domain = os.environ.get("LANDING_DOMAIN", "").lower()
+    page_name = host.removesuffix(f".{domain}")
+    if not domain or page_name == host or not page_name or "." in page_name:
+        raise HTTPException(status_code=404)
+    view = landing_view(page_name, code)
     if view is None:
         raise HTTPException(status_code=404)
     return view

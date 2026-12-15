@@ -43,6 +43,12 @@ def _mailings(*statuses: str) -> list[Mailing]:
     ({"status": "active"}, True, True, True, ("sent", "sent", "approved"), "mailed"),
     ({"status": "active"}, True, True, True, ("sent", "sent", "sent"), "read"),
     ({"status": "ended"}, False, False, False, (), "read"),
+    ({}, True, True, False, ("draft", "draft", "draft"), "approve"),
+    ({}, False, False, False, ("draft",), "approve"),
+    ({"question": None}, True, True, True, ("approved", "draft"), "approve"),
+    ({"status": "active"}, True, True, True, ("executing", "draft", "draft"), "mailed"),
+    ({"status": "active"}, True, False, False, ("sent", "executing"), "mailed"),
+    ({"status": "active"}, False, False, False, ("sent", "sent"), "read"),
 ])
 def test_a_state_is_on_its_step(campaign, has_list, has_card, has_page, statuses, step):
     assert campaign_step(

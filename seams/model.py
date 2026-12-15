@@ -27,6 +27,10 @@ class BadToolInput(RuntimeError):
     match the tool's schema."""
 
 
+class ModelUnreachable(RuntimeError):
+    """The provider could not be reached or answered with an error of its own."""
+
+
 class ModelClient(Protocol):
     def run_turn(
         self, system: str, turns: list[Turn], tools: list[ToolSpec]

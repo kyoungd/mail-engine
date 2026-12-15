@@ -18,8 +18,16 @@ official library. The library's client is injected.
 from collections.abc import Iterator
 from typing import Any
 
+import anthropic
+
 from domain.types import TextDelta, ToolCall, ToolSpec, Turn, TurnEnd, Usage
-from seams.model import BadToolInput, ModelCutOff, ModelEvent, ModelRefused
+from seams.model import (
+    BadToolInput,
+    ModelCutOff,
+    ModelEvent,
+    ModelRefused,
+    ModelUnreachable,
+)
 
 _JSON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
@@ -116,11 +124,16 @@ class AnthropicModel:
                 }
                 for spec in sorted(tools, key=lambda spec: spec.name)
             ]
-        with self.client.messages.stream(**request) as stream:
-            for event in stream:
-                if event.type == "text":
-                    yield TextDelta(event.text)
-            message = stream.get_final_message()
+        try:
+            with self.client.messages.stream(**request) as stream:
+                for event in stream:
+                    if event.type == "text":
+                        yield TextDelta(event.text)
+                message = stream.get_final_message()
+        except anthropic.APIError as error:
+            raise ModelUnreachable(
+                f"the model could not be reached ({type(error).__name__})"
+            ) from error
 
         if message.stop_reason == "refusal":
             raise ModelRefused("the model declined to answer")

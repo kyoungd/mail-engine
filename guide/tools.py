@@ -130,7 +130,7 @@ def _set_response_mode(context: Context, given: dict[str, Any]) -> Output:
 def _strip_step(context: Context) -> str:
     campaign = queries.get_campaign(context.campaign_id)
     return campaign_step(
-        campaign, *queries.campaign_made(context.campaign_id),
+        campaign, *cards.campaign_progress(context.campaign_id),
         queries.campaign_mailings(context.campaign_id),
     )
 

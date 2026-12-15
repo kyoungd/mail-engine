@@ -251,3 +251,19 @@ def test_a_tool_whose_spec_does_not_ask_for_strict_is_not_sent_strict():
     client = _Client(["hi"], _message([TEXT]))
     _run(client, tools=[relaxed])
     assert "strict" not in client.requests[0]["tools"][0]
+
+
+def test_an_error_from_the_providers_library_is_our_own_unreachable():
+    import anthropic
+    import httpx2
+
+    from seams.model import ModelUnreachable
+
+    def stream(**request):
+        raise anthropic.APIConnectionError(request=httpx2.Request("POST", "https://example.test"))
+
+    client = _Client([], _message([TEXT]))
+    client.messages = SimpleNamespace(stream=stream)
+    with pytest.raises(ModelUnreachable) as raised:
+        _run(client)
+    assert "anthropic" not in str(raised.value).lower()

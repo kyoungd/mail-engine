@@ -273,7 +273,7 @@ report asks for the owner's counts. Nothing else is sent.
 | What happens | What the owner sees |
 |---|---|
 | A function refuses (a card the checker refuses, a list that is resting) | The guide says what was refused and why, in plain words |
-| The model cannot be reached, declines, or is cut off | The conversation says so. Everything already made is still there; nothing is lost and nothing was sent. A sign-off that is already showing can still be pressed, because the buttons do not need the model. *To build before the first real mailing:* today only a refusal by a function reaches the owner; a model failure breaks the reply with no message (`web/api.py`, `ui_say`). |
+| The model cannot be reached, declines, or is cut off | The conversation says so. Everything already made is still there; nothing is lost and nothing was sent. A sign-off that is already showing can still be pressed, because the buttons do not need the model. Built in step 13.1; the one gap is "Done for today" pressed while the model is down, which answers with an error page. |
 | The guide is unsure what the owner meant | It asks. It does not guess at anything of the third kind. |
 
 ## 6. The model behind the guide  *(decided)*

@@ -273,3 +273,21 @@ def test_no_private_path_answers_as_a_private_page_from_the_public_application(m
         assert "Mail Engine" not in response.text, (method, path)
     assert _landing_events(owner_conn) == before
     assert _count(owner_conn, "select count(*) from contacts where do_not_mail") == 0
+
+
+# --- 13.2 the host ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("host", [
+    "acme.other.example", "acme.pages.example.evil.test", "acme", "pages.example",
+    "acme.shop.pages.example",
+])
+def test_a_host_that_is_not_a_page_name_under_the_landing_domain_is_not_found(mailed, host):
+    for path in ("/", f"/{mailed.codes[0]}"):
+        assert client.get(path, headers={"host": host}).status_code == 404
+    assert client.post(f"/{mailed.codes[0]}/stop", headers={"host": host}).status_code == 404
+
+
+@pytest.mark.parametrize("host", ["acme.pages.example", "ACME.Pages.Example:8443"])
+def test_a_page_name_under_the_landing_domain_still_answers(mailed, host):
+    assert client.get(f"/{mailed.codes[0]}", headers={"host": host}).status_code == 200

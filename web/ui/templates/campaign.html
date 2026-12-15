@@ -22,7 +22,7 @@
   <h1>{{ campaign.name }}</h1>
   <p>{{ business.name }} &middot; {{ campaign.status }}</p>
 </hgroup>
-<ol class="strip">
+<ol class="strip" id="strip">
   {% for name, label in steps %}<li{% if name == step %} class="now" aria-current="step"{% endif %}>{{ label }}</li>{% endfor %}
 </ol>
 

@@ -495,3 +495,60 @@ def test_a_variant_and_a_mailing_made_the_old_way_carry_no_campaign(clean_db, ow
     wave_id = draft_wave("spring-1", 1, {"trade": ["plumber"]}, {str(variant_id): 1.0}, _future())
     assert _campaign_column(owner_url, "variants", variant_id) is None
     assert _campaign_column(owner_url, "waves", wave_id) is None
+
+
+# --- 13.2 reserved page names ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["app", "www", "api", "admin", "mail", "desk"])
+def test_a_reserved_page_name_is_refused(clean_db, monkeypatch, name):
+    monkeypatch.setenv("PRIVATE_HOST", "desk.pages.example")
+    business_id = create_business("Acme Plumbing")
+    with _refused("reserved_page_name"):
+        claim_page_name(business_id, name)
+    assert get_business(business_id).page_name is None
+
+
+def test_a_name_that_only_contains_a_reserved_word_is_allowed(clean_db, monkeypatch):
+    monkeypatch.setenv("PRIVATE_HOST", "desk.pages.example")
+    business_id = create_business("Acme Plumbing")
+    claim_page_name(business_id, "appleton-plumbing")
+    assert get_business(business_id).page_name == "appleton-plumbing"
+
+
+# --- 13.4 the business's name ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_a_blank_business_name_is_refused_and_the_old_one_kept(clean_db, blank):
+    business_id = create_business("Acme Plumbing")
+    with _refused("bad_name"):
+        update_business(business_id, name=blank, town="Glendale")
+    business = get_business(business_id)
+    assert (business.name, business.town) == ("Acme Plumbing", None)
+
+
+def test_a_name_another_business_holds_is_refused_whatever_its_case(clean_db):
+    create_business("Bolt Electric")
+    business_id = create_business("Acme Plumbing")
+    with _refused("name_taken"):
+        update_business(business_id, name="  bolt electric ")
+    assert get_business(business_id).name == "Acme Plumbing"
+
+
+def test_a_new_name_is_trimmed_and_a_business_may_keep_its_own(clean_db):
+    business_id = create_business("Acme Plumbing")
+    update_business(business_id, name="  Acme Plumbing and Drain ")
+    assert get_business(business_id).name == "Acme Plumbing and Drain"
+    update_business(business_id, name="ACME PLUMBING AND DRAIN")
+    assert get_business(business_id).name == "ACME PLUMBING AND DRAIN"
+
+
+# --- 13.5 the way of answering, before any approval -----------------------------------
+
+
+def test_the_way_of_answering_may_change_while_nothing_is_approved(clean_db):
+    _, campaign_id = _ready_campaign()
+    set_response_mode(campaign_id, "call")
+    set_response_mode(campaign_id, "both")
+    assert get_campaign(campaign_id).response_mode == "both"

@@ -48,7 +48,7 @@ from seams.anthropic_model import AnthropicModel
 from seams.card_renderer import CardRenderer, ChromeRenderer, find_chrome
 from seams.model import ModelClient
 from service.campaigns import approve_mailing, conversation, latest_pane, start_campaign
-from service.cards import read_card, read_card_side
+from service.cards import campaign_progress, read_card, read_card_side
 from service.landing import LandingView, set_lead_email
 from web.public import render_landing
 from jobs.drop import run_drops
@@ -76,7 +76,6 @@ from service.queries import (
     list_waves,
     search_contacts,
     get_business,
-    campaign_made,
     campaign_mailings,
     get_campaign,
     list_all_campaigns,
@@ -545,15 +544,28 @@ def ui_campaign(request: Request, campaign_id: UUID):
         "campaign.html",
         {
             "campaign": campaign,
-            "steps": [(step, LABELS[step]) for step in steps_for(campaign)],
-            "step": campaign_step(
-                campaign, *campaign_made(campaign_id), campaign_mailings(campaign_id)
-            ),
+            **_strip(campaign_id),
             "business": get_business(campaign.business_id),
             "messages": conversation(campaign_id),
             "pane": latest_pane(campaign_id),
         },
     )
+
+
+def _strip(campaign_id: UUID) -> dict[str, Any]:
+    campaign = get_campaign(campaign_id)
+    return {
+        "step": campaign_step(
+            campaign, *campaign_progress(campaign_id), campaign_mailings(campaign_id)
+        ),
+        "steps": [[step, LABELS[step]] for step in steps_for(campaign)],
+    }
+
+
+@app.get("/campaigns/{campaign_id}/step")
+def ui_step(campaign_id: UUID):
+    """The strip as it stands, for the page to mark again after a button in the pane."""
+    return _strip(campaign_id)
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:
@@ -604,6 +616,7 @@ def ui_say(
                             "output_tokens": event.usage.output_tokens,
                             "cache_read_tokens": event.usage.cache_read_tokens,
                             "cache_write_tokens": event.usage.cache_write_tokens,
+                            **_strip(campaign_id),
                         },
                     )
         except ValidationError as refusal:

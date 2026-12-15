@@ -45,6 +45,7 @@ _BUSINESS_COLUMNS = {
     "town": "town",
 }
 _RESPONSE_MODES = ("page", "call", "both")
+_RESERVED_PAGE_NAMES = frozenset({"app", "www", "api", "admin", "mail"})
 _ROLES = ("owner", "guide", "tool")
 
 
@@ -182,16 +183,29 @@ def update_business(business_id: UUID, **fields: Any) -> None:
         )
     if "phone" in fields:
         fields["phone"] = _phone(fields["phone"])
+    if "name" in fields:
+        fields["name"] = (fields["name"] or "").strip()
+        if not fields["name"]:
+            raise ValidationError("bad_name", "the business needs a name")
     assignments = sql.SQL(", ").join(
         sql.SQL("{} = %s").format(sql.Identifier(_BUSINESS_COLUMNS[field])) for field in fields
     )
     with transaction() as conn:
         with conn.cursor() as cur:
-            if "phone" in fields:
-                cur.execute("select phone_e164 from businesses where id = %s", (business_id,))
-                held = cur.fetchone()
-                if held is not None and held[0] != fields["phone"]:
-                    _refuse_if_mailed(cur, business_id, "the phone number")
+            cur.execute("select phone_e164, name from businesses where id = %s", (business_id,))
+            held = cur.fetchone()
+            if held is not None and "phone" in fields and held[0] != fields["phone"]:
+                _refuse_if_mailed(cur, business_id, "the phone number")
+            if held is not None and "name" in fields and held[1] != fields["name"]:
+                cur.execute(
+                    "select 1 from businesses where lower(name) = lower(%s) and id <> %s limit 1",
+                    (fields["name"], business_id),
+                )
+                if cur.fetchone() is not None:
+                    raise ValidationError(
+                        "name_taken", f"another business is named {fields['name']!r}"
+                    )
+                _refuse_if_mailed(cur, business_id, "a page signed with the business's name")
             cur.execute(
                 sql.SQL("update businesses set {} where id = %s").format(assignments),
                 [*fields.values(), business_id],
@@ -206,6 +220,11 @@ def claim_page_name(business_id: UUID, page_name: str) -> None:
             "bad_page_name",
             f"{page_name!r} is not a page name: lowercase letters, digits and hyphens, "
             f"no hyphen first or last, 63 characters at most",
+        )
+    private = os.environ.get("PRIVATE_HOST", "").split(".")[0].lower()
+    if page_name in _RESERVED_PAGE_NAMES or page_name == private:
+        raise ValidationError(
+            "reserved_page_name", f"the page name {page_name!r} is kept for the service itself"
         )
     with transaction() as conn:
         with conn.cursor() as cur:
@@ -261,7 +280,27 @@ def set_response_mode(campaign_id: UUID, mode: str) -> None:
         raise ValidationError(
             "bad_response_mode", f"{mode!r} is not one of {', '.join(_RESPONSE_MODES)}"
         )
-    _set(campaign_id, "response_mode", mode)
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select response_mode, exists (select 1 from waves w "
+                "where w.campaign_id = c.id and w.approved_at is not null) "
+                "from campaigns c where c.id = %s for update",
+                (campaign_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+            if row[0] != mode and row[1]:
+                raise ValidationError(
+                    "frozen_by_mailing",
+                    "a mailing of this campaign has been approved, and its cards tell the "
+                    "reader how to answer; the way of answering can no longer change. A "
+                    "different way of answering is a new campaign",
+                )
+            cur.execute(
+                "update campaigns set response_mode = %s where id = %s", (mode, campaign_id)
+            )
 
 
 def set_customer_worth(campaign_id: UUID, cents: int) -> None:

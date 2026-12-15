@@ -263,3 +263,57 @@ def test_the_owner_s_own_card_rides_every_mailing_outside_the_count_and_the_size
     preview = preview_audience(waves[0])
     assert (preview.count, preview.seed_count) == (5, 1)
     assert preview.estimated_cost_cents == 5 * 87
+
+
+# --- 13.4 and 13.5 the name and the way of answering, after an approval -----------------
+
+
+def test_the_business_s_name_is_frozen_by_an_approved_mailing(ready):
+    from fastapi.testclient import TestClient
+
+    from web.public import app as public_app
+
+    name = get_business(ready.business_id).name
+    waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    _approve(ready.campaign_id, waves[0])
+    execute_wave(waves[0], FakePrintApi())
+    with _refused("frozen_by_mailing"):
+        update_business(ready.business_id, name="Another Name Entirely")
+    assert get_business(ready.business_id).name == name
+    shown = TestClient(public_app).get("/", headers={"host": "acme.pages.example"})
+    assert shown.status_code == 200
+    assert name in shown.text and "Another Name Entirely" not in shown.text
+
+    update_business(ready.business_id, name=name, town="Glendale")
+    assert get_business(ready.business_id).town == "Glendale"
+
+
+def test_the_way_of_answering_is_frozen_by_an_approved_mailing(ready):
+    from service.campaigns import set_response_mode
+    from service.queries import get_campaign
+
+    waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    set_response_mode(ready.campaign_id, "both")
+    set_response_mode(ready.campaign_id, "page")
+    _approve(ready.campaign_id, waves[0])
+    for mode in ("call", "both"):
+        with _refused("frozen_by_mailing"):
+            set_response_mode(ready.campaign_id, mode)
+    set_response_mode(ready.campaign_id, "page")
+    assert get_campaign(ready.campaign_id).response_mode == "page"
+
+
+def test_another_campaign_s_approval_does_not_freeze_this_one_s_way_of_answering(
+    ready, campaigns_root, tmp_path
+):
+    from service.campaigns import set_response_mode
+    from service.queries import get_campaign
+
+    waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    _approve(ready.campaign_id, waves[0])
+    later = ready_campaign(
+        campaigns_root, tmp_path, name="Summer Push", business_id=ready.business_id,
+        first_place=7,
+    )
+    set_response_mode(later.campaign_id, "both")
+    assert get_campaign(later.campaign_id).response_mode == "both"

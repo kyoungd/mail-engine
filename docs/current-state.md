@@ -618,7 +618,41 @@ are left in that database.
 The campaign checkout (`mail-engine-campaign/`) is still at `e24344c`; its database
 is at 0020, so it needs a `git pull` before it is used.
 
-**Next:** stage 13. Also the domain, the host and `SMTP_*`. **Owed by the operator:**
+### Stage 13: seven fixes (2026-12-14)
+
+- **13.1 A model failure is said.** A refusal, a cut-off reply, a bad tool input and a
+  provider error (now `ModelUnreachable` at the seam, so no vendor name passes it)
+  each end the turn normally with a stored guide message in plain words. The owner's
+  message and what the guide had already said are kept. A failed close of the idle
+  sitting keeps that sitting open: the message is stored in it, the failure is said,
+  and the state file is written at the next close.
+- **13.2** `claim_page_name` refuses `app`, `www`, `api`, `admin`, `mail` and the
+  first label of `PRIVATE_HOST` (`reserved_page_name`). The public application
+  answers only to `<page-name>.<LANDING_DOMAIN>`; anything else is not found.
+- **13.3** `close_sitting` takes the campaign's lock; during a turn it is refused,
+  `busy`.
+- **13.4** A business's name is trimmed; a blank one is refused (`bad_name`), one
+  another business holds is refused (`name_taken`), and a changed one is refused once
+  any mailing of the business is approved (`frozen_by_mailing`).
+- **13.5** `set_response_mode` refuses a different way of answering once a mailing of
+  that campaign is approved (`frozen_by_mailing`).
+- **13.6** The step is decided from the mailings once there is one (any being sent or
+  sent is "Mailed"), and otherwise from what is made. The card and the page are read
+  from the campaign's folder (`service.cards.campaign_progress`), so "The page" is
+  now a step the strip can be on. The guide's `get_campaign` still reports what is
+  loaded.
+- **13.7** The reply's `end` event carries `step` and `steps`;
+  `GET /campaigns/{id}/step` answers the same; `chat.js` marks the strip again after
+  every reply and after every load of the sign-off or address-check frame.
+- **Tests:** 51 new cases in the existing suites; no existing frozen case changed.
+  Suite: 1565 passed. `make e2e`: 4 passed. ruff and pyright clean.
+
+**Not done in stage 13:** the browser's side of 13.7 has not been seen in a browser
+(the plan leaves it to the rehearsal, 14.5). "Done for today" pressed while the model
+is down still answers with an error page. The step route is not refused for another
+business's campaign: nothing ties a signed-in user to a business until phase 3.
+
+**Next:** stage 14. Also the domain, the host and `SMTP_*`. **Owed by the operator:**
 - **`mailengine_dev` after its rebuild** (see the incident above): reload DNC and
   partners there if contact-engine work needs them. `tests/guard.py` still allows a
   test run against `mailengine_dev`.

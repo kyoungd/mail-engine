@@ -196,3 +196,191 @@ def test_the_campaign_page_shows_the_strip_with_the_present_step_marked(clean_db
     page = client.get(f"/campaigns/{campaign_id}").text
     assert '<li class="now" aria-current="step">The list</li>' in page
     assert "The page" not in page
+
+
+# --- 13.1 a model failure is said in the conversation ---------------------------------
+
+
+def _failures():
+    from seams.model import BadToolInput, ModelCutOff, ModelRefused, ModelUnreachable
+
+    return [
+        ModelRefused("the model declined to answer"),
+        ModelCutOff("the reply was cut off at 16000 tokens"),
+        BadToolInput("fit_check: missing worth_cents"),
+        ModelUnreachable("the model could not be reached"),
+    ]
+
+
+@pytest.mark.parametrize("failure", _failures(), ids=lambda failure: type(failure).__name__)
+def test_a_model_failure_reaches_the_owner_as_a_reply_and_the_next_message_goes_through(
+    clean_db, model, failure
+):
+    campaign_id = start_campaign("Acme Plumbing", "Spring Push")
+    model.script += [FakeReply("", fails=failure), FakeReply("Here I am.")]
+    response = client.post(f"/campaigns/{campaign_id}/say", data={"text": "hello"})
+
+    assert response.status_code == 200
+    events = _events(response.text)
+    assert [name for name, _ in events] == ["text", "end"]
+    said = events[0][1]["text"]
+    assert "nothing was sent" in said and type(failure).__name__ not in said
+    assert [(m.role, m.text) for m in conversation(campaign_id)] == [
+        ("owner", "hello"), ("guide", said),
+    ]
+    assert said in client.get(f"/campaigns/{campaign_id}").text
+
+    events = _events(client.post(f"/campaigns/{campaign_id}/say", data={"text": "again"}).text)
+    assert events[0] == ("text", {"text": "Here I am."})
+
+
+def test_a_sign_off_already_showing_can_be_pressed_with_the_model_down(
+    clean_db, model, campaigns_root, tmp_path, monkeypatch
+):
+    from seams.fakes import FakePrintApi
+    from seams.model import ModelUnreachable
+    from service.campaigns import plan_cycle
+    from service.queries import campaign_mailings
+    from service.waves import preview_audience
+    from tests.cycle_helpers import CARD, day, ready_campaign
+    from web.api import _proof_client
+
+    monkeypatch.setenv("LANDING_DOMAIN", "pages.example")
+    app.dependency_overrides[_proof_client] = lambda: FakePrintApi()
+    ready = ready_campaign(campaigns_root, tmp_path)
+    waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    model.script.append(FakeReply("", fails=ModelUnreachable("the model could not be reached")))
+    events = _events(
+        client.post(f"/campaigns/{ready.campaign_id}/say", data={"text": "hello"}).text
+    )
+    assert events[-1][0] == "end"
+
+    pane = client.get(f"/campaigns/{ready.campaign_id}/pane/approval/{waves[0]}")
+    assert pane.status_code == 200 and "<form" in pane.text
+    pressed = client.post(
+        f"/campaigns/{ready.campaign_id}/approve/{waves[0]}",
+        data={"state_hash": preview_audience(waves[0]).state_hash}, follow_redirects=False,
+    )
+    assert pressed.status_code == 303
+    assert [m.status for m in campaign_mailings(ready.campaign_id)] == [
+        "approved", "draft", "draft",
+    ]
+
+
+# --- 13.4 a rename before any approval ------------------------------------------------
+
+
+def test_a_rename_before_any_approval_shows_on_the_campaign_page(clean_db, model):
+    from service.campaigns import update_business
+
+    campaign_id = start_campaign("Acme Plumbing", "Spring Push")
+    update_business(get_campaign(campaign_id).business_id, name="Acme Plumbing and Drain")
+    assert "Acme Plumbing and Drain" in client.get(f"/campaigns/{campaign_id}").text
+
+
+# --- 13.6 and 13.7 the strip -----------------------------------------------------------
+
+PAIRS = [
+    ["question", "The question"], ["list", "The list"], ["card", "The card"],
+    ["page", "The page"], ["plan", "The plan"], ["approve", "Approval"],
+    ["mailed", "Mailed"], ["read", "The answer"],
+]
+
+
+def _with_a_list(tmp_path, mode: str = "page"):
+    from seams.directory import ListCriteria
+    from seams.fakes import FakeDirectory
+    from service.campaigns import set_question, set_response_mode
+    from service.lists import fetch_and_build
+    from tests.places import place
+
+    campaign_id = start_campaign("Acme Plumbing", "Spring Push")
+    set_question(campaign_id, "Does it pay?")
+    set_response_mode(campaign_id, mode)
+    fetch_and_build(
+        campaign_id, FakeDirectory([place(n) for n in range(1, 4)]),
+        ListCriteria(("plumbing",), postcodes=("91505",)), str(tmp_path / "directory"),
+    )
+    return campaign_id
+
+
+def _marked(campaign_id) -> str:
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert page.count('aria-current="step"') == 1
+    return page.split('aria-current="step">')[1].split("</li>")[0]
+
+
+def test_the_page_is_the_present_step_between_the_card_and_its_page(
+    clean_db, model, tmp_path
+):
+    from service.cards import write_page
+    from tests.landing_helpers import page
+
+    campaign_id = _with_a_list(tmp_path)
+    assert _marked(campaign_id) == "The card"
+    write_card(campaign_id, "headline-led", FRONT, FRONT, {"size": "6x9"})
+    assert _marked(campaign_id) == "The page"
+    write_page(campaign_id, "headline-led", page())
+    assert _marked(campaign_id) == "The plan"
+
+
+def test_a_campaign_answered_by_phone_goes_from_the_card_to_the_plan(
+    clean_db, model, tmp_path
+):
+    campaign_id = _with_a_list(tmp_path, mode="call")
+    assert _marked(campaign_id) == "The card"
+    write_card(campaign_id, "headline-led", FRONT, FRONT, {"size": "6x9"})
+    assert _marked(campaign_id) == "The plan"
+
+
+def test_the_end_of_a_turn_that_designs_a_card_carries_the_next_step(
+    clean_db, model, tmp_path, monkeypatch
+):
+    campaign_id = _with_a_list(tmp_path)
+
+    def design(context: Context, given: dict) -> Output:
+        write_card(context.campaign_id, "headline-led", FRONT, FRONT, {"size": "6x9"})
+        return Output("written")
+
+    import guide.loop
+
+    monkeypatch.setattr(
+        guide.loop, "registry",
+        lambda: [Tool("design_it", "design", {"type": "object", "properties": {}, "required": [],
+                                              "additionalProperties": False}, Kind.MAKE, design)],
+    )
+    model.script += [FakeReply("", [ToolCall(id="c1", name="design_it", input={})]),
+                     FakeReply("Here is the card.")]
+    events = _events(client.post(f"/campaigns/{campaign_id}/say", data={"text": "go"}).text)
+    name, end = events[-1]
+    assert name == "end"
+    assert end["step"] == "page" and end["steps"] == PAIRS
+
+
+def test_the_end_of_a_turn_that_changes_the_way_of_answering_carries_the_new_steps(
+    clean_db, model, tmp_path
+):
+    campaign_id = _with_a_list(tmp_path)
+    model.script += [
+        FakeReply("", [ToolCall(id="c1", name="set_response_mode", input={"mode": "call"})]),
+        FakeReply("By phone, then."),
+    ]
+    events = _events(client.post(f"/campaigns/{campaign_id}/say", data={"text": "phone"}).text)
+    assert events[-1][1]["step"] == "card"
+    assert events[-1][1]["steps"] == [pair for pair in PAIRS if pair[0] != "page"]
+
+
+def test_the_step_route_answers_the_present_step(clean_db, model, tmp_path):
+    campaign_id = _with_a_list(tmp_path)
+    response = client.get(f"/campaigns/{campaign_id}/step")
+    assert response.status_code == 200
+    assert response.json() == {"step": "card", "steps": PAIRS}
+    write_card(campaign_id, "headline-led", FRONT, FRONT, {"size": "6x9"})
+    assert client.get(f"/campaigns/{campaign_id}/step").json()["step"] == "page"
+
+
+def test_the_step_route_changes_nothing_and_refuses_an_unknown_campaign(clean_db, model):
+    from uuid import uuid4
+
+    assert client.get(f"/campaigns/{uuid4()}/step").status_code == 409
+    assert client.post(f"/campaigns/{uuid4()}/step").status_code == 405

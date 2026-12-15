@@ -30,7 +30,13 @@ from domain.types import TextDelta, ToolCall, ToolResult, Turn, TurnEnd, Usage
 from guide.tools import Context, Tool, registry, run_tool
 from seams.card_renderer import CardRenderer
 from seams.directory import Directory, ListCriteria
-from seams.model import ModelClient
+from seams.model import (
+    BadToolInput,
+    ModelClient,
+    ModelCutOff,
+    ModelRefused,
+    ModelUnreachable,
+)
 from service import campaign_jobs, campaigns
 from service.queries import get_business, get_campaign
 
@@ -46,6 +52,28 @@ _CLOSE_REQUEST = (
     "what is made, what is waiting on the owner, and what comes next. Reply with the "
     "file's text only. Do not call any tool.</system_request>"
 )
+
+
+_STILL_THERE = "Everything already made is still there, and nothing was sent."
+_FAILURE_WORDS: dict[type[Exception], str] = {
+    ModelRefused: f"I was not able to answer that. {_STILL_THERE} Try asking in another way.",
+    ModelCutOff: (
+        f"My answer ran too long and was cut off before it was finished. {_STILL_THERE} "
+        "Ask me again, for one thing at a time."
+    ),
+    BadToolInput: (
+        f"I tried to take a step in a way that does not work, so I stopped. {_STILL_THERE} "
+        "Ask me again."
+    ),
+    ModelUnreachable: (
+        f"I cannot be reached at the moment. {_STILL_THERE} Try again in a few minutes."
+    ),
+}
+_MODEL_FAILURES = tuple(_FAILURE_WORDS)
+
+
+def _failure_words(failure: Exception) -> str:
+    return next(words for kind, words in _FAILURE_WORDS.items() if isinstance(failure, kind))
 
 
 @dataclass(frozen=True)
@@ -136,7 +164,12 @@ def close_sitting(
     campaign_id: UUID, model: ModelClient, tools: list[Tool] | None = None
 ) -> bool:
     """Write the state file from the last sitting and mark it closed. False when there
-    is nothing to close."""
+    is nothing to close. Refused (`busy`) while a turn of the campaign is running."""
+    with campaigns.campaign_lock(campaign_id):
+        return _close(campaign_id, model, tools)
+
+
+def _close(campaign_id: UUID, model: ModelClient, tools: list[Tool] | None = None) -> bool:
     tools = registry() if tools is None else tools
     last, _, closed = campaigns.sitting_state(campaign_id)
     if last == 0 or last <= closed:
@@ -175,11 +208,16 @@ def say(
             and now - last_at < timedelta(hours=_idle_hours())
         )
         finished, finished_ids = _finished_work(campaign_id)
-        if is_open:
+        close_failure: Exception | None = None
+        if not is_open:
+            try:
+                _close(campaign_id, model, tools)
+            except _MODEL_FAILURES as failure:
+                close_failure = failure
+        if is_open or close_failure is not None:
             sitting = last
             sent = f"{finished}<owner_message>\n{owner_text}\n</owner_message>"
         else:
-            close_sitting(campaign_id, model, tools)
             sitting = last + 1
             sent = (
                 f"{_data(campaign_id)}\n\n{finished}"
@@ -188,6 +226,12 @@ def say(
         campaigns.append_message(campaign_id, sitting, "owner", owner_text, blocks=[{"sent": sent}])
         if finished_ids:
             campaign_jobs.mark_delivered(finished_ids)
+        if close_failure is not None:
+            words = _failure_words(close_failure)
+            campaigns.append_message(campaign_id, sitting, "guide", words)
+            yield TextDelta(words)
+            yield SayEnd(Usage())
+            return
 
         context = Context(
             campaign_id=campaign_id,
@@ -207,14 +251,21 @@ def say(
             said: list[str] = []
             calls: list[ToolCall] = []
             end: TurnEnd | None = None
-            for event in model.run_turn(system, turns, specs):
-                if isinstance(event, TextDelta):
-                    said.append(event.text)
-                    yield event
-                elif isinstance(event, ToolCall):
-                    calls.append(event)
-                else:
-                    end = event
+            try:
+                for event in model.run_turn(system, turns, specs):
+                    if isinstance(event, TextDelta):
+                        said.append(event.text)
+                        yield event
+                    elif isinstance(event, ToolCall):
+                        calls.append(event)
+                    else:
+                        end = event
+            except _MODEL_FAILURES as failure:
+                words = ("\n\n" if said else "") + _failure_words(failure)
+                campaigns.append_message(campaign_id, sitting, "guide", "".join(said) + words)
+                yield TextDelta(words)
+                yield SayEnd(usage)
+                return
             assert end is not None, "the model ended a turn without a TurnEnd"
             usage = Usage(
                 usage.input_tokens + end.usage.input_tokens,

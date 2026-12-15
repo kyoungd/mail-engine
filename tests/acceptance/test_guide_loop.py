@@ -19,8 +19,10 @@ from guide.loop import (
 )
 from guide.tools import Context, Kind, Output, Tool
 from seams.fakes import FakeModel, FakeReply
+from seams.model import BadToolInput, ModelCutOff, ModelRefused, ModelUnreachable
 from service.campaigns import (
     append_message,
+    campaign_lock,
     conversation,
     create_business,
     create_campaign,
@@ -353,3 +355,103 @@ def test_messages_written_by_hand_do_not_confuse_the_sitting(clean_db):
     campaign_id = _campaign()
     append_message(campaign_id, 1, "owner", "typed long ago")
     assert sitting_state(campaign_id)[0] == 1
+
+
+# --- 13.1 a model failure is said ----------------------------------------------------
+
+FAILURES = [
+    ModelRefused("the model declined to answer"),
+    ModelCutOff("the reply was cut off at 16000 tokens"),
+    BadToolInput("fit_check: missing worth_cents"),
+    ModelUnreachable("the model could not be reached"),
+]
+STILL_THERE = "Everything already made is still there, and nothing was sent."
+
+
+@pytest.mark.parametrize("failure", FAILURES, ids=lambda failure: type(failure).__name__)
+def test_a_model_failure_is_said_in_plain_words_and_the_turn_ends(clean_db, failure):
+    campaign_id = _campaign()
+    model = FakeModel([FakeReply("Let me look. ", fails=failure), FakeReply("Here I am.")])
+    events = list(say(campaign_id, "hello", model))
+
+    said = _text(events)
+    assert isinstance(events[-1], SayEnd)
+    assert said.startswith("Let me look. ") and STILL_THERE in said
+    assert type(failure).__name__ not in said and str(failure) not in said
+    assert [(m.role, m.text) for m in conversation(campaign_id)] == [
+        ("owner", "hello"), ("guide", said),
+    ]
+
+    assert _text(say(campaign_id, "are you there?", model)) == "Here I am."
+    _, turns, _ = model.sent[1]
+    assert [turn.role for turn in turns] == ["owner", "guide", "owner"]
+
+
+def test_each_model_failure_is_said_in_its_own_words(clean_db):
+    said = set()
+    for failure in FAILURES:
+        campaign_id = _campaign()
+        said.add(_text(say(campaign_id, "hello", FakeModel([FakeReply("", fails=failure)]))))
+    assert len(said) == len(FAILURES)
+
+
+def test_a_model_failure_after_a_tool_ran_keeps_what_the_tool_did(clean_db):
+    campaign_id = _campaign()
+    model = FakeModel([
+        FakeReply("One moment.", [_call("set_response_mode", mode="call")]),
+        FakeReply("", fails=ModelUnreachable("the model could not be reached")),
+        FakeReply("Back again."),
+    ])
+    events = list(say(campaign_id, "by phone, please", model))
+
+    assert isinstance(events[-1], SayEnd) and STILL_THERE in _text(events)
+    assert get_campaign(campaign_id).response_mode == "call"
+    assert [turn.role for turn in sitting_turns(campaign_id, 1)] == [
+        "owner", "guide", "tool", "guide",
+    ]
+    assert _text(say(campaign_id, "and now?", model)) == "Back again."
+    _, turns, _ = model.sent[2]
+    assert [turn.role for turn in turns] == ["owner", "guide", "tool", "guide", "owner"]
+
+
+def test_a_failed_close_keeps_the_owner_s_message_and_the_sitting(clean_db):
+    campaign_id = _campaign()
+    model = FakeModel([
+        FakeReply("We agreed a $49 inspection."),
+        FakeReply("", fails=ModelUnreachable("the model could not be reached")),
+        FakeReply("Welcome back."),
+        FakeReply("# Spring Push"),
+    ])
+    list(say(campaign_id, "first visit", model))
+    later = datetime.now(UTC) + timedelta(hours=7)
+    events = list(say(campaign_id, "second visit", model, now=later))
+
+    assert isinstance(events[-1], SayEnd) and STILL_THERE in _text(events)
+    assert [(m.sitting, m.role, m.text) for m in conversation(campaign_id)][:3] == [
+        (1, "owner", "first visit"), (1, "guide", "We agreed a $49 inspection."),
+        (1, "owner", "second visit"),
+    ]
+    assert read_state(campaign_id) == ""
+    assert sitting_state(campaign_id)[2] == 0
+
+    assert _text(say(campaign_id, "third try", model)) == "Welcome back."
+    assert {m.sitting for m in conversation(campaign_id)} == {1}
+    assert close_sitting(campaign_id, model) is True
+    assert read_state(campaign_id) == "# Spring Push\n"
+
+
+# --- 13.3 "done for today" takes the lock ---------------------------------------------
+
+
+def test_a_close_during_a_turn_is_refused_and_the_state_file_is_untouched(clean_db):
+    campaign_id = _campaign()
+    list(say(campaign_id, "hello", FakeModel([FakeReply("one")])))
+    write_state(campaign_id, "# before\n")
+    closer = FakeModel([FakeReply("# after")])
+    with campaign_lock(campaign_id):
+        with pytest.raises(ValidationError, check=lambda e: e.code == "busy"):
+            close_sitting(campaign_id, closer)
+    assert closer.sent == []
+    assert read_state(campaign_id) == "# before\n"
+    assert sitting_state(campaign_id)[2] == 0
+    assert close_sitting(campaign_id, closer) is True

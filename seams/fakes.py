@@ -83,6 +83,7 @@ class FakePrintApi:
 class FakeReply:
     text: str
     calls: list[ToolCall] = field(default_factory=list)
+    fails: Exception | None = None
 
 
 class FakeModel:
@@ -102,6 +103,8 @@ class FakeModel:
         self.sent.append((system, list(turns), list(tools)))
         if reply.text:
             yield TextDelta(reply.text)
+        if reply.fails is not None:
+            raise reply.fails
         yield from reply.calls
         yield TurnEnd(
             stop="tool" if reply.calls else "end",

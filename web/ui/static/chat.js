@@ -6,6 +6,28 @@
   var form = document.getElementById("say");
   var pane = document.getElementById("pane");
   var campaign = pane.dataset.campaign;
+  var strip = document.getElementById("strip");
+
+  function markStrip(data) {
+    if (!data || !Array.isArray(data.steps)) return;
+    strip.textContent = "";
+    data.steps.forEach(function (pair) {
+      var li = document.createElement("li");
+      li.textContent = pair[1];
+      if (pair[0] === data.step) {
+        li.className = "now";
+        li.setAttribute("aria-current", "step");
+      }
+      strip.appendChild(li);
+    });
+  }
+
+  function askStrip() {
+    fetch("/campaigns/" + campaign + "/step")
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(markStrip)
+      .catch(function () {});
+  }
 
   function add(kind, text) {
     var p = document.createElement("p");
@@ -22,6 +44,7 @@
     var iframe = document.createElement("iframe");
     iframe.className = "check-frame";
     iframe.src = "/campaigns/" + campaign + "/pane/check/" + what.list_id;
+    iframe.addEventListener("load", askStrip);
     pane.appendChild(iframe);
   }
 
@@ -44,6 +67,7 @@
     var iframe = document.createElement("iframe");
     iframe.className = "check-frame";
     iframe.src = "/campaigns/" + campaign + "/pane/approval/" + what.wave_id;
+    iframe.addEventListener("load", askStrip);
     pane.appendChild(iframe);
   }
 
@@ -81,6 +105,8 @@
       state.reply = null;
     } else if (event === "pane") {
       showPane(data);
+    } else if (event === "end") {
+      markStrip(data);
     } else if (event === "error") {
       add("note", data.detail);
     }
