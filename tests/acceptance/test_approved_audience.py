@@ -152,7 +152,7 @@ def test_a_contact_added_to_the_list_after_approval_is_not_sent(ready, owner_con
     with owner_conn.cursor() as cur:
         late = new_contact(cur, business_id=ready.business_id, segment="plumbing")
         cur.execute(
-            "insert into list_members (list_id, contact_id) values (%s, %s)",
+            "insert into list_members (list_id, contact_id, slice) values (%s, %s, 1)",
             (ready.list_id, late),
         )
     owner_conn.commit()
@@ -194,7 +194,7 @@ def test_a_killed_drop_resumes_to_the_same_set(ready, owner_conn):
     with owner_conn.cursor() as cur:
         late = new_contact(cur, business_id=ready.business_id, segment="plumbing")
         cur.execute(
-            "insert into list_members (list_id, contact_id) values (%s, %s)",
+            "insert into list_members (list_id, contact_id, slice) values (%s, %s, 1)",
             (ready.list_id, late),
         )
     owner_conn.commit()
@@ -253,22 +253,143 @@ def test_a_contact_who_may_not_be_mailed_is_never_sent(ready, owner_conn, mark, 
     if when == "after the approval":
         apply()
     if when == "during the drop":
-        with owner_conn.cursor() as cur:
-            cur.execute(
-                "select contact_id from wave_audience where wave_id = %s order by contact_id",
+        order = [
+            r[0] for r in _q(
+                owner_conn,
+                "select a.contact_id from wave_audience a join contacts c on c.id = a.contact_id "
+                "where a.wave_id = %s and not c.is_seed order by a.contact_id",
                 (wave_id,),
             )
-            order = [r[0] for r in cur.fetchall()]
-        owner_conn.commit()
-        printer.fail_after = min(2, order.index(marked))
+        ]
+        printer.fail_after = order.index(marked)
         with pytest.raises(RuntimeError):
             execute_wave(wave_id, printer)
         printer.fail_after = None
-        if marked in _sent(owner_conn, wave_id):
-            pytest.skip("the marked contact's card had already gone when the drop died")
+        assert _sent(owner_conn, wave_id) == set(order[: order.index(marked)])
         apply()
     report = execute_wave(wave_id, printer)
     assert marked not in _sent(owner_conn, wave_id)
     assert _sent(owner_conn, wave_id) == stored - {marked}
     if when != "before the approval":
         assert report.left == {mark: 1}
+
+
+# --- after the stage check ----------------------------------------------------------------
+
+
+def test_a_campaign_s_mailing_with_no_kept_audience_is_refused_and_never_falls_back(
+    ready, owner_conn
+):
+    """Whatever emptied it, a campaign's mailing is never sent by its rule."""
+    wave_id, stored = _approved(ready, owner_conn)
+    _q(owner_conn, "delete from wave_audience where wave_id = %s returning 1", (wave_id,))
+    printer = FakePrintApi()
+    with pytest.raises(ValidationError, check=lambda e: e.code == "no_approved_audience"):
+        execute_wave(wave_id, printer)
+    assert printer.submit_calls == 0 and _sent(owner_conn, wave_id) == set()
+    assert _q(owner_conn, "select status from waves where id = %s", (wave_id,)) == [("approved",)]
+
+
+def test_with_every_approved_contact_gone_only_the_business_s_own_address_is_sent(
+    ready, owner_conn
+):
+    wave_id, stored = _approved(ready, owner_conn)
+    _q(
+        owner_conn,
+        "update contacts set do_not_mail = true where business_id = %s and not is_seed returning 1",
+        (ready.business_id,),
+    )
+    report = execute_wave(wave_id, FakePrintApi())
+    seeds = {r[0] for r in _q(owner_conn, "select id from contacts where is_seed")}
+    assert _sent(owner_conn, wave_id) == seeds
+    assert (report.resolved_count, report.left) == (1, {"do_not_mail": 10})
+
+
+def test_an_approved_seed_since_retired_is_not_sent(ready, owner_conn):
+    from service.contacts import retire_seed
+
+    wave_id, stored = _approved(ready, owner_conn)
+    (seed,) = (r[0] for r in _q(owner_conn, "select id from contacts where is_seed"))
+    retire_seed(seed)
+    report = execute_wave(wave_id, FakePrintApi())
+    assert _sent(owner_conn, wave_id) == stored - {seed}
+    assert report.left == {"do_not_mail": 1} and report.seeds_added == 0
+
+
+def test_a_cancelled_mailing_is_refused_at_print(ready, owner_conn):
+    wave_id, _ = _approved(ready, owner_conn)
+    cancel_wave(wave_id)
+    printer = FakePrintApi()
+    with pytest.raises(ValidationError, check=lambda e: e.code == "not_executable"):
+        execute_wave(wave_id, printer)
+    assert printer.submit_calls == 0
+
+
+@pytest.mark.parametrize("act", ["cancel", "print"])
+def test_cancel_and_print_each_wait_for_the_mailing_s_row(ready, owner_conn, owner_url, act):
+    """Print and cancel read the mailing under a lock, so neither can act on a state the
+    other is in the middle of changing."""
+    import threading
+
+    import psycopg
+
+    wave_id, stored = _approved(ready, owner_conn)
+    printer = FakePrintApi()
+    done: list[object] = []
+
+    def run() -> None:
+        try:
+            done.append(cancel_wave(wave_id) if act == "cancel" else execute_wave(wave_id, printer))
+        except Exception as error:  # noqa: BLE001
+            done.append(error)
+
+    with psycopg.connect(owner_url) as holder:
+        holder.execute("select 1 from waves where id = %s for update", (wave_id,))
+        thread = threading.Thread(target=run)
+        thread.start()
+        thread.join(timeout=0.5)
+        assert thread.is_alive() and done == [] and printer.submit_calls == 0
+        holder.commit()
+    thread.join(timeout=20)
+    assert not thread.is_alive() and len(done) == 1
+    assert not isinstance(done[0], Exception)
+
+
+def test_the_older_approval_refuses_a_campaign_s_mailing(ready, owner_conn):
+    from service.waves import approve_standalone_wave
+
+    waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    shown = preview_audience(waves[0])
+    with pytest.raises(ValidationError, check=lambda e: e.code == "campaign_mailing"):
+        approve_standalone_wave(waves[0], OWNER, shown.state_hash)
+    assert _q(owner_conn, "select status from waves where id = %s", (waves[0],)) == [("draft",)]
+    assert _stored(owner_conn, waves[0]) == set()
+
+
+def test_the_older_approval_still_approves_a_wave_with_no_campaign(clean_db, owner_conn):
+    from service.waves import approve_standalone_wave
+
+    with owner_conn.cursor() as cur:
+        new_contact(cur)
+    owner_conn.commit()
+    variant_id = create_variant("v", "hypothesis", {"copy": "A"})
+    wave_id = draft_wave("w", 1, {"trade": ["plumber"]}, {str(variant_id): 1.0}, day(5))
+    approve_standalone_wave(wave_id, "young")
+    assert _q(owner_conn, "select status from waves where id = %s", (wave_id,)) == [("approved",)]
+
+
+def test_the_older_approval_routes_refuse_a_campaign_s_mailing(ready, owner_conn):
+    import warnings
+
+    from fastapi.testclient import TestClient
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        from web.api import app
+
+    client = TestClient(app, follow_redirects=False)
+    waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    shown = preview_audience(waves[0]).state_hash
+    for path in (f"/api/waves/{waves[0]}/approve", f"/waves/{waves[0]}/approve"):
+        assert client.post(path, params={"state_hash": shown}).status_code == 409
+    assert _q(owner_conn, "select status from waves where id = %s", (waves[0],)) == [("draft",)]

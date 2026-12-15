@@ -28,7 +28,7 @@ from seams.card_renderer import CardRenderer
 from seams.directory import Centre, Directory, ListCriteria
 from seams.model import ModelClient, ModelFailure
 from derivation.campaign_step import campaign_step
-from service import campaign_jobs, campaigns, cards, lists, queries, waves
+from service import campaign_jobs, campaigns, cards, lists, queries, step_rules, waves
 
 
 _LOG_ROWS_SHOWN = 100
@@ -334,7 +334,42 @@ def _find_place(context: Context, given: dict[str, Any]) -> Output:
 
 
 def _count_list(context: Context, given: dict[str, Any]) -> Output:
-    return Output(json.dumps({"matching": _directory(context).count(_criteria(given))}))
+    criteria = _criteria(given)
+    return Output(
+        json.dumps({"matching": _directory(context).count(criteria)}),
+        pane={"show": "list_preview", "criteria": criteria.as_dict()},
+    )
+
+
+def _request_do_not_mail(context: Context, given: dict[str, Any]) -> Output:
+    found = queries.find_business_contacts(context.business_id, given["search"])
+    if not found:
+        raise ValidationError(
+            "no_contact", "this business holds no contact with that phone number or name"
+        )
+    if len(found) > 1:
+        return Output(
+            json.dumps(
+                {
+                    "matches": [{"name": name, "town": town} for _, name, town in found],
+                    "note": "More than one. Ask the owner which, then search again by "
+                    "the full name or the phone number.",
+                }
+            )
+        )
+    contact_id = str(found[0][0])
+    context.asked.append({"approve": "do_not_mail", "contact_id": contact_id})
+    return Output(
+        "waiting for the owner: the business and the button to stop mailing it are on "
+        "the page now. Nothing is marked until the owner presses it, and the mark "
+        "cannot be undone.",
+        pane={"show": "do_not_mail", "contact_id": contact_id},
+    )
+
+
+def _record_monthly_amount(context: Context, given: dict[str, Any]) -> Output:
+    campaigns.record_monthly_amount(context.campaign_id, given["cards"])
+    return Output("recorded")
 
 
 def _sample_list(context: Context, given: dict[str, Any]) -> Output:
@@ -351,6 +386,7 @@ def _fetch_list(context: Context, given: dict[str, Any]) -> Output:
     matching = _directory(context).count(criteria)
     if context.start_fetch is None:
         raise ValidationError("no_directory", "a list cannot be fetched here")
+    lists.agree_fetch(context.campaign_id, _directory(context), criteria)
     job_id = context.start_fetch(criteria, tuple(given["exclude_phones"]))
     return Output(
         json.dumps(
@@ -373,7 +409,7 @@ def _list_report(context: Context, given: dict[str, Any]) -> Output:
                 "found": report.found,
                 "set_aside_before_loading": report.set_aside,
                 "left_out_by_the_owner": report.excluded_by_owner,
-                "trimmed_to_size": report.trimmed,
+                "waiting_for_a_later_cycle": report.waiting,
                 "do_not_mail": report.do_not_mail,
                 "undeliverable": report.undeliverable,
                 "sharing_an_address": report.shared_address,
@@ -487,6 +523,7 @@ def _preview_mailing(context: Context, given: dict[str, Any]) -> Output:
 
 def _request_mailing_approval(context: Context, given: dict[str, Any]) -> Output:
     mailing = _mailing(context, given["mailing"])
+    step_rules.require_approval_can_be_asked(context.campaign_id, mailing.id)
     context.asked.append({"approve": "mailing", "wave_id": str(mailing.id)})
     return Output(
         "waiting for the owner: the count, a sample, the printer's proof, the cost, the "
@@ -528,8 +565,10 @@ def registry() -> list[Tool]:
         Tool(
             "count_list",
             "Count the businesses that match: the categories, and either a centre with "
-            "a radius in miles, or postcodes, or both. Free and repeatable. Use it "
-            "before fetching, and tell the owner the count.",
+            "a radius in miles, or postcodes, or both. Free and repeatable. It "
+            "also puts the preview in front of the owner: the count, ten of the "
+            "businesses, and where the list comes from and on what terms. A list can be "
+            "fetched only for criteria whose preview was shown. Tell the owner the count.",
             _schema(**_CRITERIA),
             Kind.LOOK,
             _count_list,
@@ -546,7 +585,9 @@ def registry() -> list[Tool]:
             "fetch_list",
             "Fetch the matching businesses and build this campaign's list from them. "
             "Public data: free, nothing is spent and nothing is sent. Only after the "
-            "owner has agreed the categories, the area and the count. exclude_phones "
+            "owner has agreed the categories, the area and the count. It is refused "
+            "(list_not_agreed) until count_list has shown the preview of exactly these "
+            "criteria and record_monthly_amount has been called. exclude_phones "
             "is the owner's existing customers' phone numbers to leave out; empty for "
             "none. It runs on after your reply.",
             _schema(
@@ -590,16 +631,41 @@ def registry() -> list[Tool]:
             _request_address_check,
         ),
         Tool(
+            "request_do_not_mail",
+            "When someone has asked the business not to be mailed: find them among this "
+            "business's own contacts, by phone number or by part of the name, and put "
+            "them in front of the owner with the button that stops their mail for good. "
+            "You cannot mark anyone; only the owner's button does, and it cannot be "
+            "undone.",
+            _schema(search={"type": "string", "description": "a phone number, or part of a name"}),
+            Kind.ASK,
+            _request_do_not_mail,
+        ),
+        Tool(
+            "record_monthly_amount",
+            "Record how many cards the owner has agreed to mail each time, once they "
+            "have said the number. A list cannot be fetched before this is recorded, and "
+            "the campaign's mailings are planned at this size. Record it again if the "
+            "owner changes it.",
+            _schema(cards={"type": "integer", "description": "cards for each mailing"}),
+            Kind.MAKE,
+            _record_monthly_amount,
+        ),
+        Tool(
             "plan_cycle",
             "Plan the campaign's mailings: three mailings of one loaded card to this "
             "campaign's list, four weeks apart. `size` is how many businesses the owner "
-            "wants to mail each time; a list with more ready businesses is trimmed to "
-            "it once, so all three go to the same businesses. Nothing is approved, sent "
+            "wants to mail each time; a list with more ready businesses is divided into "
+            "slices of that size once, all three go to the first slice, and the rest are "
+            "kept waiting for a later cycle. Nothing is approved, sent "
             "or spent: each mailing still needs the owner's own approval. Only after "
             "the owner has agreed the first date and the size.",
             _schema(
                 card_name=_NAME, first_date=_DATE,
-                size={"type": "integer", "description": "businesses per mailing"},
+                size={
+                    "type": ["integer", "null"],
+                    "description": "businesses per mailing; null for the recorded monthly amount",
+                },
             ),
             Kind.MAKE,
             _plan_cycle,
@@ -626,7 +692,10 @@ def registry() -> list[Tool]:
             "Put a mailing in front of the owner to approve: the count, a sample, the "
             "printer's proof, the cost and the date, with the approve button. It costs "
             "money and cannot be undone once sent, so only the owner's button approves "
-            "it. Call this after telling the owner the count and the cost.",
+            "it. Call this after telling the owner the count and the cost. It is refused "
+            "until the way of answering is recorded (no_response_mode), the address "
+            "check has been run or declined by the owner (check_not_decided), and the "
+            "card as it is loaded now has been shown with show_card (proof_not_shown).",
             _schema(mailing=_MAILING),
             Kind.ASK,
             _request_mailing_approval,
@@ -763,6 +832,8 @@ def run_tool(tools: list[Tool], context: Context, call: ToolCall) -> tuple[ToolR
     if isinstance(given.get("exclude_phones"), list):
         # The log is never edited, so a number written to it could never be removed.
         given["exclude_phones"] = {"count": len(given["exclude_phones"])}
+    if call.name == "request_do_not_mail" and "search" in given:
+        given["search"] = "(not kept)"
     tool = next((tool for tool in tools if tool.name == call.name), None)
     refusal: ValidationError | None = None
     output: Output | None = None
@@ -778,6 +849,13 @@ def run_tool(tools: list[Tool], context: Context, call: ToolCall) -> tuple[ToolR
                 context.campaign_id, "guide", call.name,
                 {"input": given, "refused": True, "code": "model_failed",
                  "why": "the model this step needs did not answer"},
+            )
+            raise
+        except Exception as crash:
+            campaigns.log_action(
+                context.campaign_id, "guide", call.name,
+                {"input": given, "refused": True, "code": "crashed",
+                 "why": f"the step stopped on an error ({type(crash).__name__})"},
             )
             raise
     campaigns.log_action(

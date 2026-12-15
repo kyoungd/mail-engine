@@ -234,11 +234,11 @@ def test_a_call_card_is_not_advised_to_carry_a_qr_code():
     assert "no_qr" not in _names(check_card(_call_card(), "call"))
 
 
-def test_a_call_card_with_no_offer_code_is_refused():
+def test_a_call_card_with_no_offer_code_is_advised_not_refused():
     card = _call_card()
     del card["offer_code"]
     problem = _one(check_card(card, "call"), "no_offer_code")
-    assert problem.refuses
+    assert not problem.refuses
     assert problem.side == "back"
 
 

@@ -106,6 +106,12 @@ def _number(value: Any, low: float, high: float, what: str) -> float:
 
 class OvertureDirectory:
     name = SOURCE_NAME
+    terms = (
+        "Business listings from the Overture Maps Foundation's open places data, which "
+        "is published for anyone to use, in business too, under an open data licence. "
+        "Each listing keeps the name and licence of where it came from. Nobody has "
+        "checked the listings for us: some are out of date."
+    )
 
     def __init__(
         self, release: str, max_rows: int = 1500, duckdb: str = "duckdb",

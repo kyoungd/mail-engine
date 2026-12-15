@@ -20,17 +20,21 @@ Usage: scripts/campaign-rehearsal.sh <step> [args]
 
 Steps, in order:
   check                 the settings a rehearsal needs; refuses a live printer key
-  create <your-email>   create $DB from template0, migrate it, load the seed
-                        address, allow <your-email> to sign in, print a sign-in link
+  create <your-email>   create $DB from template0, migrate it, allow <your-email>
+                        to sign in, print a sign-in link
   serve                 how to start the two applications against $DB
+  own-address <campaign-id>
+                        put your own address (config/seeds.json) on file for that
+                        campaign's business; no mailing is approved without it
   addresses <campaign-id> <your-email>
                         the address check for one campaign, every address passing
   checklist             what to look at and write down; no fake can show these
   drop                  drop $DB (asks you to type its name)
 
 Run each of the three use cases through the browser between "serve" and "drop":
-start a campaign, talk it through to the approval, run "addresses" when the guide
-asks for the address check, press the approval button, then run the drop from the
+start a campaign, run "own-address" for it, talk it through to the approval, run
+"addresses" when the guide asks for the address check, press the approval button,
+then run the drop from the
 "Run drops" page with the mailing's date. The printer's test key prints nothing.
 EOF
 }
@@ -76,7 +80,6 @@ step_create() {
   fi
   admin -c "create database $DB template template0"
   make migrate DB="$DB"
-  make seed-contacts DB="$DB"
   PYTHONPATH=. uv run python -m jobs.users_cli add "$email"
   echo "Sign in with (works once, 15 minutes):"
   PYTHONPATH=. uv run python -m jobs.users_cli link "$email"
@@ -89,6 +92,16 @@ In two terminals, from $ME:
   make run-public DB=$DB    # the landing pages, under LANDING_DOMAIN
 Both must be reachable at their real names before the checklist can be done.
 EOF
+}
+
+step_own_address() {
+  local campaign="${1:?give the campaign id}" business
+  env_me
+  case "$campaign" in *[!0-9a-fA-F-]*) echo "not a campaign id: $campaign"; exit 1 ;; esac
+  business="$(psql "$OWNER_DATABASE_URL" -qtA \
+    -c "select business_id from campaigns where id = '$campaign'")"
+  [ -n "$business" ] || { echo "no campaign $campaign in $DB"; exit 1; }
+  make seed-contacts DB="$DB" BUSINESS="$business"
 }
 
 step_addresses() {
@@ -108,10 +121,21 @@ Look at each of these and write down what you saw (docs/current-state.md):
   4. "Don't mail me again" pressed once: is that business marked?
   5. A link to the page pasted into a message app: nothing must be recorded.
   6. The sign-in email: did it arrive, and did its link sign you in?
-  7. What the three sittings cost: read it from the model provider's usage page.
-     The application does not store it.
+  7. What the three sittings cost: "python -m jobs.campaign_cli campaign cost
+     <campaign-id>" against $DB, beside the model provider's usage page.
   8. For case 2 (phone only): the card has no web address and no QR code, and the
      page's address is a 404.
+  9. The list preview, before the fetch: the count, ten businesses, the source and
+     its terms. Ask the guide to fetch a different area without counting it first:
+     it must be refused and the guide must say why.
+ 10. Ask for the approval before the address check is decided, and again after
+     changing the card without looking at it: each must be refused, in plain words.
+ 11. A phone-only card with no offer code: the guide says once what is lost, and
+     the card loads.
+ 12. "Someone phoned and asked us to stop mailing them": the guide finds them, the
+     button marks them, and the next preview is one card fewer.
+ 13. The guide names the address check's two buttons as they read on the page, and
+     says its review before it loads the card.
 EOF
 }
 
@@ -128,6 +152,7 @@ case "${1:-}" in
   check) step_check ;;
   create) shift; step_create "$@" ;;
   serve) step_serve ;;
+  own-address) shift; step_own_address "$@" ;;
   addresses) shift; step_addresses "$@" ;;
   checklist) step_checklist ;;
   drop) step_drop ;;

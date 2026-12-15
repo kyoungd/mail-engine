@@ -221,6 +221,7 @@ def test_a_cycle_cannot_be_planned_on_another_business_s_list(world, campaigns_r
     later = create_campaign(mine.business_id, "Summer Push")
     set_question(later, "Does it pay in summer?")
     set_response_mode(later, "page")
+    set_customer_worth(later, 40000)
     write_card(campaigns_root, later, "acme.pages.example", page())
     load_card(later, CARD)
     with _refused("no_list"):

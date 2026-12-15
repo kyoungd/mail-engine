@@ -15,6 +15,7 @@ page takes no card without one, or with a page the checker refuses. Checking a c
 never judges its page, so the designer is not refused for a page it does not write.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -25,7 +26,7 @@ from uuid import UUID
 from db.readonly import readonly_connection
 from domain.errors import ValidationError
 from seams.card_renderer import CardRenderer
-from service.campaigns import log_action, write_whole
+from service.campaigns import log_action, log_once, require_fit_check, write_whole
 from service.card_check import BLEED_INCHES, Problem, check_card
 from service.page_check import check_page
 from service.queries import campaign_made, get_business, get_campaign
@@ -159,6 +160,21 @@ def read_card_side(campaign_id: UUID, card_name: str, side: str) -> str:
     return path.read_text()
 
 
+def side_checksum(html: str) -> str:
+    return hashlib.sha256(html.encode()).hexdigest()[:16]
+
+
+def show_card_side(campaign_id: UUID, card_name: str, side: str) -> str:
+    """One side of a card for the pane, and a row in the record that it was shown as
+    it stands (PRD section 6, rule 3: the owner sees the card before approval is asked)."""
+    html = read_card_side(campaign_id, card_name, side)
+    log_once(
+        campaign_id, "system", "card_shown",
+        {"card_name": card_name, "side": side, "checksum": side_checksum(html)},
+    )
+    return html
+
+
 def _read_card(folder: str, card_name: str) -> tuple[dict[str, Any], str | None]:
     """The card's creative as its files give it, and its own hypothesis if it has one."""
     card = _card_folder(folder, card_name)
@@ -223,6 +239,7 @@ def load_card(
         )
     if question is None:
         raise ValidationError("no_hypothesis", f"campaign {campaign_id} has no question yet")
+    require_fit_check(campaign_id)
 
     if response_mode in ("page", "both"):
         host = landing_host(campaign_id)

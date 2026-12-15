@@ -130,7 +130,7 @@ def execute_wave(wave_id: UUID, print_api: PrintApi) -> ExecutionReport:
         with conn.cursor() as cur:
             cur.execute(
                 "select status, audience_rule, variant_split, approved_audience_count, "
-                "campaign_id from waves where id = %s",
+                "campaign_id from waves where id = %s for update",
                 (wave_id,),
             )
             row = cur.fetchone()
@@ -146,6 +146,13 @@ def execute_wave(wave_id: UUID, print_api: PrintApi) -> ExecutionReport:
             seeds_added = 0
             if kept is not None:
                 audience, left, seeds_added = kept
+            elif campaign_id is not None:
+                # A campaign's mailing is sent to who was approved or to nobody. It
+                # never falls back to whoever its rule selects today.
+                raise ValidationError(
+                    "no_approved_audience",
+                    "this mailing has no approved audience kept; it must be approved again",
+                )
             else:
                 audience = resolve_audience(cur, audience_rule, business_id).ids
 

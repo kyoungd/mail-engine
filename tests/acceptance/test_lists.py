@@ -229,13 +229,13 @@ def test_the_report_s_parts_sum_to_what_was_found_with_every_reason_at_once(
         "chain": 1, "duplicate": 1,
     }
     assert report.excluded_by_owner == 1
-    assert report.trimmed == 0
+    assert report.waiting == 0
     assert report.do_not_mail == 1
     assert report.undeliverable == 1
     assert report.shared_address == 1
     assert report.ready == 5
     assert report.found == (
-        sum(report.set_aside.values()) + report.excluded_by_owner + report.trimmed
+        sum(report.set_aside.values()) + report.excluded_by_owner + report.waiting
         + report.do_not_mail + report.undeliverable + report.shared_address + report.ready
     )
     assert report.release == "2026-01-01.0"

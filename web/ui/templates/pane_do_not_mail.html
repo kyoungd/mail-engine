@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="/static/pico.classless.min.css">
+  <style>body { padding: 1rem; }</style>
+</head>
+<body>
+<h3>Stop mailing this business</h3>
+<p><strong>{{ contact.name }}</strong><br>
+{{ contact.line1 }}<br>
+{{ contact.city }}{% if contact.state %}, {{ contact.state }}{% endif %} {{ contact.zip }}</p>
+{% if contact.do_not_mail %}
+  <p>This business is marked and will not be mailed again.</p>
+{% else %}
+  <p>Press the button if they asked not to be mailed. They are left out of every mailing
+  from now on, including ones already approved and not yet sent. This cannot be undone.</p>
+  <form method="post" action="/campaigns/{{ campaign_id }}/do-not-mail/{{ contact_id }}">
+    <button type="submit">Never mail this business again</button>
+  </form>
+{% endif %}
+</body>
+</html>

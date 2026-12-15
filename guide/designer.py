@@ -16,7 +16,7 @@ from domain.errors import ValidationError
 from domain.types import ToolCall, ToolResult, ToolSpec, Turn, TurnEnd
 from seams.card_renderer import CardRenderer
 from seams.model import ModelClient
-from service import cards
+from service import campaigns, cards
 from service.card_check import Problem
 from service.queries import get_business, get_campaign
 
@@ -124,6 +124,7 @@ def design_card(
         raise ValidationError(
             "no_response_mode", "it is not yet recorded how readers respond: page, call or both"
         )
+    campaigns.require_fit_check(context.campaign_id)
     host = cards.landing_host(context.campaign_id)
     business = get_business(campaign.business_id)
 

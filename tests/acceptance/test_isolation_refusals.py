@@ -16,7 +16,7 @@ from service.execution import execute_wave
 from service.landing import request_stop
 from service.lists import fetch_and_build, latest_list
 from service.waves import preview_audience, resolve_audience
-from tests.cycle_helpers import CARD, day, ready_campaign
+from tests.cycle_helpers import CARD, day, own_address, ready_campaign
 from tests.landing_helpers import new_business
 from tests.places import phone, place
 
@@ -134,6 +134,7 @@ def test_a_stop_on_one_business_s_page_leaves_the_other_s_contact_mailable(
     _build(second, tmp_path)
 
     wave_id = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)[0]
+    own_address(ready.business_id)
     approve_mailing(ready.campaign_id, wave_id, "young", preview_audience(wave_id).state_hash)
     execute_wave(wave_id, FakePrintApi())
     mine = _contact(owner_conn, ready.business_id, 3)

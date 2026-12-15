@@ -711,7 +711,7 @@ report shows it (`seeds_added`).
 `scripts/campaign-rehearsal.sh check` refuses today: `SMTP_HOST`, `SMTP_USER` and
 `SMTP_PASS` are missing and `LANDING_DOMAIN` is not a real domain.
 
-**Next:** 14.5 once those are set, then stage 15. **Owed by the operator:**
+**Owed by the operator:**
 - **`mailengine_dev` after its rebuild** (see the incident above): reload DNC and
   partners there if contact-engine work needs them. `tests/guard.py` still allows a
   test run against `mailengine_dev`.
@@ -725,6 +725,90 @@ report shows it (`seeds_added`).
   application served there. Then the rest of 5.7.
 - **`SMTP_*`**, so a lead reaches the owner.
 - The true card price, and where the real campaign runs.
+
+**Stage 14, five fixes from its independent check (2026-12-14, with stage 15):**
+- A mailing of a campaign approved through the older routes went round the kept
+  audience. `approve_standalone_wave` is what those routes call now; `approve_wave`
+  is called only with the campaign's approval.
+- `mailing_approved` is logged inside the approval's transaction (`on_approved`), so
+  an approval and its row cannot part.
+- `cancel_wave` and `execute_wave` lock the wave's row; a print of a campaign's wave
+  with no kept audience is refused (`no_approved_audience`).
+- A tool that crashes still leaves its row in the log (`crashed`).
+- The tokens of the call that closes a sitting are added to it.
+
+### Stage 15: the six step rules, slices, and do-not-mail by the owner (2026-12-14, not committed)
+
+- **Migration 0024** (`list_members.slice`, a positive integer or empty, and its
+  index), applied to `mailengine_test`, `mailengine_chatbox_dev` and
+  `mailengine_campaign`; each is at `0024.list-slices`.
+- **15.1 Six rules the code enforces** (`service/step_rules.py`, `service/lists.py`,
+  `service/cards.py`, `service/campaigns.py`). Each refuses with a code the guide is
+  told how to answer.
+  1. No card is designed or loaded before the fit check has a worth
+     (`no_fit_check`).
+  2. No list is fetched before its preview was shown with exactly these criteria and
+     a monthly amount is recorded (`list_not_agreed`). The preview pane shows the
+     count, ten samples, the source, its release and its terms, and logs
+     `list_preview_shown`; the fetch logs `list_fetch_agreed`.
+  3. Approval cannot be asked before both sides of the loaded card were shown
+     (`proof_not_shown`; `card_shown` rows carry a checksum of the side).
+  4. Approval cannot be asked while the address check is undecided
+     (`check_not_decided`): declined, or a finished check job, or nothing unchecked.
+  5. Approval cannot be asked with no way to answer chosen (`no_response_mode`).
+  6. A mailing is not approved for a business with no address of its own
+     (`no_seed`). This one is in `approve_mailing`, so it holds for any caller.
+  Rules 3 to 5 gate the guide's ask, as the plan's table says; a signed-in person who
+  opens the approval pane directly is held by readiness and rule 6 only. "Shown"
+  means the pane's route was served.
+- **15.2 The offer code is advice.** A phone card that names no offer code loads,
+  with advice that its calls cannot be told apart; a named code that the card does
+  not print is still refused. A page card whose back does not print its code is
+  still refused. A missing QR block stays advice (operator, 2026-12-14: "keep the QR
+  as advice"), though the plan's 15.2 line says refused.
+- **15.3 Slices.** `plan_cycle` deletes nobody. It numbers the ready members of the
+  list in slices of the monthly amount and writes rules `{"list", "slice": 1}`; the
+  audience grammar has a `slice` key, which needs its list (`bad_slice`). The amount
+  comes from `record_monthly_amount` (a new tool) unless a size is given
+  (`no_monthly_amount`). `ListReport.trimmed` is now `waiting`: ready members not in
+  slice 1, counted apart from `ready`. No list in either database was ever trimmed.
+- **15.4 Do not mail, by the owner.** `request_do_not_mail(search)` (a new ASK tool)
+  finds one business by exact phone or by name, within the owner's own contacts and
+  never their own addresses, and shows a pane with one button, "Never mail this
+  business again". The button calls the existing `suppress` through
+  `record_do_not_mail` and logs `do_not_mail_recorded`. The searched text is not
+  kept in the log; wildcards are escaped and an empty search is refused. 28 tools.
+- **15.5 The guide's instructions** name the three buttons as they read, say the
+  review before a card is loaded, and answer each refusal code.
+  `scripts/campaign-rehearsal.sh` has an `own-address` step and no longer adds the
+  address in `create`.
+- **Tests:** new `test_slices.py`, `test_step_rules.py`, `test_offer_code_advice.py`,
+  `test_web_do_not_mail.py`, and `tests/model/test_guide_slips_live.py`. `make test`:
+  1716 passed. `make e2e`: 5 passed (a fourth campaign journey: a phone card with no
+  offer code). `make lint` clean. `make guide-check`, run once: 6 of 6.
+
+**Frozen tests changed in stage 15, each shown to the operator first:**
+`tests/cycle_helpers.py` (`own_address`; `worth=False` clears the worth after the
+load), `test_cycle.py`, `test_lists.py`, `test_cards.py`, `test_web_approval.py`,
+`test_web_auth.py`, `test_web_chat.py`, `test_isolation.py`,
+`test_isolation_refusals.py`, `test_landing.py`, `test_campaign_log.py`,
+`test_approved_audience.py`, `test_audience_never_mails_a_refusal.py` (the `slice`
+key under the never-mails-a-refusal rule, 79 rules), `test_guide_tools.py` and
+`tests/e2e/test_campaign_journey.py`.
+
+**Known and left:**
+- Rule 2 lives in the guide's tool, not in `fetch_and_build`; `list_fetch_agreed` is
+  logged before the fetch starts; the release is shown but not compared.
+- `scripts/make-test-pieces.py` approves a campaign's wave with `approve_wave`
+  directly, so it skips rule 6. It is an older tool for dev only.
+- "This mailing cannot be measured" is said as advice only; the readout that would
+  show it is stage 10's.
+- The two new panes have not been seen in a browser; the journeys fetch them.
+
+**Not run:** `make e2e-mail`, `make integration`, and 14.5 (the rehearsal; still
+waiting on `SMTP_*` and a real `LANDING_DOMAIN`).
+
+**Next:** 14.5 once those are set, then stage 16.
 
 ## Found: freshness measured the check, not the list (fixed — `d440dae`, `prod-2026-09-13`)
 

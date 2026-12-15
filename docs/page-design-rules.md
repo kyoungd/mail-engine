@@ -59,7 +59,7 @@ Each rule carries its ground, as in `card-design-rules.md` §4: **Research**,
 | 7 | **Short.** A reader who came from a card has already been told why. The page confirms and asks. | Practice |
 | 8 | **Body text readable without zooming.** The card's type rule (14pt, never under 12pt) rests on research for print; applied to a phone screen it is a bet. | Bet |
 | 9 | **Nothing the business cannot stand behind.** No invented reviews, no guarantee the owner has not agreed to, no claim about a competitor. | Not a design rule. The builder refuses to write these. |
-| 10 | **For a comparison, the pages differ only where the cards differ.** | The discipline (PRD §6) |
+| 10 | **For a comparison, the pages differ only where the cards differ.** Not in the first version: a campaign mails one card, and this rule is not applied until comparisons are built. | The discipline (PRD §6) |
 
 ## 5. The review before the owner approves
 

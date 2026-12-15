@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="/static/pico.classless.min.css">
+  <style>body { padding: 1rem; } li { margin: 0; }</style>
+</head>
+<body>
+<h3>The list, before it is fetched</h3>
+<p><strong>{{ count }}</strong> businesses match.</p>
+{% if sample %}
+<p>Ten of them:</p>
+<ul>
+  {% for place in sample %}<li>{{ place.name }}{% if place.city %}, {{ place.city }}{% endif %}{% if place.category %} <small>({{ place.category }})</small>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+<h4>Where the list comes from</h4>
+<p>{{ source|capitalize }}, release {{ release }}.</p>
+<p>{{ terms }}</p>
+<p><small>Nothing is fetched, spent or sent by looking at this.</small></p>
+</body>
+</html>

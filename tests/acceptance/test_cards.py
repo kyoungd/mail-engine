@@ -179,9 +179,10 @@ def test_a_refused_card_creates_nothing_and_names_every_problem(clean_db, campai
 def test_the_card_is_checked_with_the_campaigns_response_mode(clean_db, campaigns_root):
     campaign_id = _campaign("call", page_name=None)
     _write_card(campaigns_root, campaign_id, back=PAGE_BACK, meta={"size": "6x9"})
-    assert [p.name for p in card_problems(campaign_id, "headline-led") if p.refuses] == [
-        "no_offer_code"
+    assert [(p.name, p.refuses) for p in card_problems(campaign_id, "headline-led")] == [
+        ("no_offer_code", False)
     ]
+    assert load_card(campaign_id, "headline-led") is not None
 
 
 def test_advice_is_returned_and_does_not_block(clean_db, campaigns_root):
@@ -323,6 +324,7 @@ def test_two_campaigns_may_each_hold_a_card_of_the_same_name(clean_db, campaigns
     summer = create_campaign(business_id, "Summer Push")
     set_question(summer, QUESTION)
     set_response_mode(summer, "page")
+    set_customer_worth(summer, 40000)
     _write_card(campaigns_root, spring)
     _write_card(campaigns_root, summer)
     assert load_card(spring, "headline-led") != load_card(summer, "headline-led")

@@ -85,6 +85,9 @@ class FetchResult:
 @runtime_checkable
 class Directory(Protocol):
     name: str
+    # The source's terms of use in one or two plain sentences, shown to the owner
+    # before a list is fetched (PRD FR-3).
+    terms: str
 
     def release(self) -> str: ...
 

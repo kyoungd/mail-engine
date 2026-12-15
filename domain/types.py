@@ -437,13 +437,15 @@ class LogEntry:
 @dataclass(frozen=True, kw_only=True)
 class ListReport:
     """A campaign's list in counts. The parts sum to `found`: set aside before
-    loading (by reason), excluded by the owner, trimmed to size, and of the members:
-    do not mail, undeliverable, sharing an address with another member, ready."""
+    loading (by reason), excluded by the owner, and of the members: do not mail,
+    undeliverable, sharing an address with another member, ready, and waiting. `ready`
+    is the slice being mailed (every ready member until a cycle is planned); `waiting`
+    is the ready members in later slices."""
 
     found: int
     set_aside: dict[str, int]
     excluded_by_owner: int
-    trimmed: int
+    waiting: int
     do_not_mail: int
     undeliverable: int
     shared_address: int

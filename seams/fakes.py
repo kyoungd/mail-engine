@@ -336,6 +336,7 @@ class FakeDirectory:
     a fetch brings every match and leaves setting aside to the adapter."""
 
     name = "overture"
+    terms = "Made-up listings for a test, free to use. Nobody has checked them."
 
     def __init__(
         self, places: list[PlaceRow], release: str = "2026-01-01.0",

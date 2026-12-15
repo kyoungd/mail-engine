@@ -48,6 +48,25 @@
     pane.appendChild(iframe);
   }
 
+  function showListPreview(what) {
+    if (!what.criteria || typeof what.criteria !== "object") return;
+    pane.textContent = "";
+    var iframe = document.createElement("iframe");
+    iframe.className = "check-frame";
+    iframe.src = "/campaigns/" + campaign + "/pane/list-preview?criteria=" +
+      encodeURIComponent(JSON.stringify(what.criteria));
+    pane.appendChild(iframe);
+  }
+
+  function showDoNotMail(what) {
+    if (!/^[0-9a-f-]{36}$/.test(what.contact_id || "")) return;
+    pane.textContent = "";
+    var iframe = document.createElement("iframe");
+    iframe.className = "check-frame";
+    iframe.src = "/campaigns/" + campaign + "/pane/do-not-mail/" + what.contact_id;
+    pane.appendChild(iframe);
+  }
+
   function showPage(what) {
     if (!/^[a-z0-9-]+$/.test(what.card_name || "")) return;
     pane.textContent = "";
@@ -74,6 +93,8 @@
   function showPane(what) {
     if (what && what.show === "approval") return showApproval(what);
     if (what && what.show === "check") return showCheck(what);
+    if (what && what.show === "list_preview") return showListPreview(what);
+    if (what && what.show === "do_not_mail") return showDoNotMail(what);
     if (what && what.show === "page") return showPage(what);
     if (!what || what.show !== "card" || !/^[a-z0-9-]+$/.test(what.card_name || "")) return;
     pane.textContent = "";

@@ -159,7 +159,7 @@ def test_list_show_prints_the_report_s_parts(monkeypatch, capsys):
     monkeypatch.setattr(
         campaign_cli, "list_report",
         lambda given: asked.append(given) or ListReport(
-            found=16, set_aside={"closed": 1, "doubtful": 2}, excluded_by_owner=3, trimmed=0,
+            found=16, set_aside={"closed": 1, "doubtful": 2}, excluded_by_owner=3, waiting=0,
             do_not_mail=1, undeliverable=4, shared_address=1, ready=4,
             release="2026-11-18.0", fetched_at=datetime(2026, 12, 10, tzinfo=UTC),
             check_declined_at=None,

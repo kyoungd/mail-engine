@@ -22,7 +22,10 @@ A card that breaks one of these is refused and comes back to you with the proble
 - When the facts give a web address to print, the back must print exactly that address,
   with `{{mailer_code}}` at the end as given, and you must give the QR code's position.
 - When readers respond by phone (`call` or `both`), choose a short offer code in capital
-  letters, print it on the back in visible text, and pass it as `offer_code`.
+  letters, print it on the back in visible text, and pass it as `offer_code`. If the
+  brief says the owner wants no offer code, make the card without one, pass
+  `offer_code` as null, and say once in your reasons what is lost: a call the card
+  brings cannot be told from any other call.
 - No type smaller than 12pt.
 - Everything must fit. Text that runs off the card is reported back to you.
 

@@ -23,6 +23,7 @@ from service.campaigns import (
     claim_page_name,
     create_business,
     create_campaign,
+    set_customer_worth,
     set_question,
     set_response_mode,
 )
@@ -82,6 +83,7 @@ def test_a_page_with_a_form_is_refused_at_load_until_there_is_a_lead_email(
     campaign_id = create_campaign(business_id, "Spring Push")
     set_question(campaign_id, "Does a $49 inspection pay?")
     set_response_mode(campaign_id, "page")
+    set_customer_worth(campaign_id, 40000)
     write_card(campaigns_root, campaign_id, "acme.pages.example", page(action="form"))
     with _refused("no_lead_email"):
         load_card(campaign_id, "headline-led")

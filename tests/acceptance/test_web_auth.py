@@ -17,7 +17,7 @@ from service.auth import add_user, issue_link, redeem_link, session_user
 from service.campaigns import plan_cycle
 from service.queries import campaign_mailings
 from service.waves import preview_audience
-from tests.cycle_helpers import CARD, day, ready_campaign
+from tests.cycle_helpers import CARD, day, own_address, ready_campaign
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
@@ -218,6 +218,7 @@ def test_an_approval_records_the_signed_in_address_and_ignores_a_name_in_the_req
     monkeypatch.setenv("LANDING_DOMAIN", "pages.example")
     ready = ready_campaign(campaigns_root, tmp_path)
     waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    own_address(ready.business_id)
     signed = _signed_in_client()
     response = signed.post(
         f"/campaigns/{ready.campaign_id}/approve/{waves[0]}?approved_by=someone-else",

@@ -12,7 +12,7 @@ from seams.fakes import FakePrintApi
 from service.campaigns import plan_cycle
 from service.queries import campaign_mailings, get_campaign
 from service.waves import preview_audience
-from tests.cycle_helpers import CARD, day, ready_campaign
+from tests.cycle_helpers import CARD, day, own_address, ready_campaign
 from tests.landing_helpers import HEADLINE, page, write_card
 from service.cards import load_card
 
@@ -84,6 +84,7 @@ def _creative(ready) -> dict:
 def test_approving_with_the_shown_fingerprint_approves_and_activates(planned):
     ready, waves = planned
     assert get_campaign(ready.campaign_id).status == "draft"
+    own_address(ready.business_id)
     response = _approve(ready.campaign_id, waves[0], preview_audience(waves[0]).state_hash)
     assert response.status_code == 303
     assert response.headers["location"] == _pane(ready.campaign_id, waves[0])
@@ -98,6 +99,7 @@ def test_approving_with_the_shown_fingerprint_approves_and_activates(planned):
 
 def test_approving_sends_nothing(planned, owner_conn, printer):
     ready, waves = planned
+    own_address(ready.business_id)
     _approve(ready.campaign_id, waves[0], preview_audience(waves[0]).state_hash)
     with owner_conn.cursor() as cur:
         cur.execute("select count(*) from pieces")
@@ -110,6 +112,7 @@ def test_approving_after_the_card_changed_is_refused_and_the_pane_shows_it_again
     planned, campaigns_root
 ):
     ready, waves = planned
+    own_address(ready.business_id)
     shown = preview_audience(waves[0]).state_hash
     write_card(
         campaigns_root, ready.campaign_id, "acme.pages.example",

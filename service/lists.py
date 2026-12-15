@@ -28,7 +28,7 @@ from domain.types import ListReport
 from intake import overture
 from intake.fbn_ca import CANONICAL_FIELDS
 from seams.directory import Directory, ListCriteria, read_places
-from service.campaigns import log_action
+from service.campaigns import log_action, log_once
 from service.contacts import load_list
 from service.waves import _audience_where, list_business, resolve_audience
 
@@ -208,13 +208,24 @@ def list_report(list_id: UUID) -> ListReport:
             )
             ready_row = cur.fetchone()
             assert ready_row is not None
-            ready = ready_row[0]
+            cur.execute(
+                "select count(*) from list_members m join contacts c on c.id = m.contact_id "
+                "where m.list_id = %s and m.contact_id = any(%s) and c.is_seed = false "
+                "and m.slice is distinct from 1 and exists (select 1 from list_members p "
+                "where p.list_id = m.list_id and p.slice is not null)",
+                (list_id, audience.ids),
+            )
+            waiting_row = cur.fetchone()
+            assert waiting_row is not None
+            waiting = waiting_row[0]
+            ready = ready_row[0] - waiting
+            ready_and_waiting = ready_row[0]
     return ListReport(
         found=counts["found"],
         set_aside=dict(counts["set_aside"]),
         excluded_by_owner=counts["excluded_by_owner"],
-        trimmed=counts["trimmed"],
-        do_not_mail=members - ready - audience.excluded_undeliverable
+        waiting=waiting,
+        do_not_mail=members - ready_and_waiting - audience.excluded_undeliverable
         - audience.deduped_delivery_point,
         undeliverable=audience.excluded_undeliverable,
         shared_address=audience.deduped_delivery_point,
@@ -273,6 +284,58 @@ def _campaign_list(cur, campaign_id: UUID, list_id: UUID) -> None:
     )
     if cur.fetchone() is None:
         raise ValidationError("no_list", f"campaign {campaign_id} has no list {list_id}")
+
+
+def show_list_preview(
+    campaign_id: UUID, directory: Directory, criteria: ListCriteria
+) -> dict[str, Any]:
+    """What the owner is shown before a list is fetched: how many match, ten of them,
+    and where they come from and on what terms. Showing it is a row in the record
+    (PRD section 6, rule 2)."""
+    count = directory.count(criteria)
+    sample = directory.sample(criteria, 10)
+    log_once(
+        campaign_id, "system", "list_preview_shown",
+        {"criteria": criteria.as_dict(), "source": directory.name,
+         "release": directory.release(), "count": count},
+    )
+    return {
+        "count": count,
+        "sample": sample,
+        "source": directory.name,
+        "release": directory.release(),
+        "terms": directory.terms,
+    }
+
+
+def agree_fetch(campaign_id: UUID, directory: Directory, criteria: ListCriteria) -> None:
+    """PRD section 6, rule 2: no list is fetched before the owner was shown the preview
+    of exactly these criteria and the monthly amount is recorded. Writes the source, its
+    release and its terms to the record."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select exists (select 1 from campaign_log where campaign_id = %(c)s "
+                "and action = 'list_preview_shown' and detail->'criteria' = %(k)s), "
+                "exists (select 1 from campaign_log where campaign_id = %(c)s "
+                "and action = 'monthly_amount')",
+                {"c": campaign_id, "k": Jsonb(criteria.as_dict())},
+            )
+            row = cur.fetchone()
+            assert row is not None
+    missing = [
+        words for present, words in (
+            (row[0], "the preview of exactly this kind of business and area was not shown"),
+            (row[1], "the monthly amount is not recorded"),
+        ) if not present
+    ]
+    if missing:
+        raise ValidationError("list_not_agreed", "; ".join(missing))
+    log_action(
+        campaign_id, "system", "list_fetch_agreed",
+        {"criteria": criteria.as_dict(), "source": directory.name,
+         "release": directory.release(), "terms": directory.terms},
+    )
 
 
 def unchecked_members(list_id: UUID) -> list[UUID]:

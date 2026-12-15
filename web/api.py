@@ -42,13 +42,25 @@ from seams.directory import Directory, ListCriteria
 from seams.lob_address import LobAddressVerifier
 from seams.overture import OvertureDirectory
 from service.campaign_jobs import campaign_jobs, fail_abandoned
-from service.lists import approve_address_check, check_preview, decline_check, fetch_and_build
+from service.lists import (
+    approve_address_check,
+    check_preview,
+    decline_check,
+    fetch_and_build,
+    show_list_preview,
+)
 from web.background import start_job
 from seams.anthropic_model import AnthropicModel
 from seams.card_renderer import CardRenderer, ChromeRenderer, find_chrome
 from seams.model import ModelClient, ModelFailure
-from service.campaigns import approve_mailing, conversation, latest_pane, start_campaign
-from service.cards import campaign_progress, read_card, read_card_side
+from service.campaigns import (
+    approve_mailing,
+    conversation,
+    latest_pane,
+    record_do_not_mail,
+    start_campaign,
+)
+from service.cards import campaign_progress, read_card, show_card_side
 from service.landing import LandingView, set_lead_email
 from web.public import render_landing
 from jobs.drop import run_drops
@@ -63,6 +75,7 @@ from service.contacts import (
 from seams.lob import BadWebhookSignature, LobPrintApi
 from service.ingestion import ingest_event, record_note, resolve_orphans
 from service.queries import (
+    business_contact,
     get_activation_board,
     get_approval_queue,
     get_contact_timeline,
@@ -82,7 +95,7 @@ from service.queries import (
 )
 from seams.print_api import PrintApi
 from service.waves import (
-    approve_wave,
+    approve_standalone_wave,
     cancel_wave,
     create_variant,
     draft_wave,
@@ -433,7 +446,7 @@ def api_preview(wave_id: UUID):
 
 @app.post("/api/waves/{wave_id}/approve")
 def api_approve(wave_id: UUID, state_hash: str, approved_by: str = Depends(_approver)):
-    approve_wave(wave_id, approved_by, state_hash)
+    approve_standalone_wave(wave_id, approved_by, state_hash)
     return {"status": "approved"}
 
 
@@ -639,10 +652,33 @@ def ui_done(campaign_id: UUID, model: ModelClient = Depends(_guide_model)):
 def ui_pane_card(campaign_id: UUID, card_name: str, side: str):
     """One side of a card as its own document, sandboxed: a card is never a live
     document in the signed-in page's origin."""
-    html = read_card_side(campaign_id, card_name, side)
+    html = show_card_side(campaign_id, card_name, side)
     return HTMLResponse(
         html.replace("{{mailer_code}}", _PREVIEW_MAILER_CODE),
         headers={"Content-Security-Policy": "sandbox"},
+    )
+
+
+@app.get("/campaigns/{campaign_id}/pane/list-preview")
+def ui_pane_list_preview(
+    request: Request,
+    campaign_id: UUID,
+    criteria: str,
+    directory: Directory | None = Depends(_directory),
+):
+    """What a list would hold, before it is fetched: the count, ten of the businesses,
+    and where they come from and on what terms. Showing it is what lets the guide
+    fetch exactly these criteria."""
+    get_campaign(campaign_id)
+    if directory is None:
+        raise ValidationError("no_directory", "no business directory is set up here")
+    try:
+        asked = ListCriteria.from_dict(json.loads(criteria))
+        asked.as_dict()
+    except (ValueError, TypeError, KeyError, IndexError):
+        raise ValidationError("bad_criteria", "the list's criteria could not be read") from None
+    return templates.TemplateResponse(
+        request, "pane_list_preview.html", show_list_preview(campaign_id, directory, asked)
     )
 
 
@@ -770,6 +806,31 @@ def ui_decline_check(
     return _check_pane(campaign_id, list_id)
 
 
+@app.get("/campaigns/{campaign_id}/pane/do-not-mail/{contact_id}")
+def ui_pane_do_not_mail(request: Request, campaign_id: UUID, contact_id: UUID):
+    """Who would stop being mailed, and what the mark does, with the owner's button."""
+    return templates.TemplateResponse(
+        request,
+        "pane_do_not_mail.html",
+        {
+            "campaign_id": campaign_id,
+            "contact_id": contact_id,
+            "contact": business_contact(campaign_id, contact_id),
+        },
+    )
+
+
+@app.post("/campaigns/{campaign_id}/do-not-mail/{contact_id}")
+def ui_do_not_mail(
+    campaign_id: UUID, contact_id: UUID, recorded_by: str = Depends(_approver)
+):
+    """The owner's button: this business is never mailed again. There is no undo."""
+    record_do_not_mail(campaign_id, contact_id, recorded_by)
+    return RedirectResponse(
+        f"/campaigns/{campaign_id}/pane/do-not-mail/{contact_id}", status_code=303
+    )
+
+
 @app.get("/pipeline")
 def ui_pipeline(request: Request):
     return templates.TemplateResponse(request, "pipeline.html", {"cards": get_pipeline()})
@@ -866,7 +927,7 @@ def ui_approve_screen(
 
 @app.post("/waves/{wave_id}/approve")
 def ui_approve(wave_id: UUID, state_hash: str, approved_by: str = Depends(_approver)):
-    approve_wave(wave_id, approved_by, state_hash)
+    approve_standalone_wave(wave_id, approved_by, state_hash)
     return RedirectResponse("/approvals", status_code=303)
 
 

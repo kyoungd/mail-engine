@@ -14,7 +14,9 @@ from service.campaigns import (
     set_question,
     set_response_mode,
 )
+from db.session import transaction
 from service.cards import load_card
+from service.contacts import ensure_seed_contacts
 from service.lists import fetch_and_build, latest_list
 from tests.factories import new_contact
 from tests.landing_helpers import new_business, page, write_card
@@ -22,6 +24,9 @@ from tests.places import phone, place
 
 CRITERIA = ListCriteria(("plumbing",), postcodes=("91505",))
 CARD = "headline-led"
+OWN_ADDRESS = {
+    "name": "Owner", "line1": "1 Acme Way", "city": "Burbank", "state": "CA", "zip": "91505",
+}
 
 
 def day(n: int):
@@ -45,10 +50,14 @@ def ready_campaign(
     campaign_id = create_campaign(business_id, name)
     set_question(campaign_id, "Does a $49 inspection pay?")
     set_response_mode(campaign_id, "page")
-    if worth:
-        set_customer_worth(campaign_id, 40000)
+    set_customer_worth(campaign_id, 40000)
     write_card(campaigns_root, campaign_id, "acme.pages.example", page())
     variant_id = load_card(campaign_id, CARD)
+    if not worth:
+        with transaction() as conn:
+            conn.execute(
+                "update campaigns set customer_worth_cents = null where id = %s", (campaign_id,)
+            )
     fetch_and_build(
         campaign_id,
         FakeDirectory([place(n) for n in range(first_place, first_place + places)]),
@@ -66,6 +75,12 @@ def contact_id(conn, n: int) -> UUID:
     conn.commit()
     assert row is not None
     return row[0]
+
+
+def own_address(business_id: UUID) -> None:
+    """The business's own address on file: every mailing includes a card to it, and no
+    mailing is approved without one (PRD section 6, rule 6)."""
+    ensure_seed_contacts([OWN_ADDRESS], business_id)
 
 
 def seed_contact(conn, business_id: UUID) -> UUID:

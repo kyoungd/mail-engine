@@ -6,6 +6,7 @@ folded in Python from that single result set.
 """
 
 from datetime import UTC, date, datetime
+from typing import Any
 from uuid import UUID
 
 from psycopg import sql
@@ -14,6 +15,7 @@ from db.readonly import readonly_connection
 from derivation.rules import INBOUND_TYPES
 from domain.enums import ContactStage
 from domain.errors import ValidationError
+from domain.phone import to_e164
 from domain.types import (
     LogEntry,
     Usage,
@@ -342,6 +344,65 @@ def campaign_log(campaign_id: UUID, limit: int | None = None) -> list[LogEntry]:
         LogEntry(id=r[0], at=r[1], actor=r[2], actor_email=r[3], action=r[4], detail=r[5])
         for r in reversed(rows)
     ]
+
+
+def find_business_contacts(business_id: UUID, search: str) -> list[tuple[UUID, str, str | None]]:
+    """A business's own contacts by exact phone, or by part of a name: (id, name,
+    town), at most ten. Never another business's, and never its own seed addresses."""
+    phone = to_e164(search)
+    wanted = search.strip()
+    if phone is None and not wanted:
+        raise ValidationError("bad_search", "give a phone number or part of a name")
+    pattern = "%" + wanted.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            if phone is not None:
+                cur.execute(
+                    "select id, business_name, addr_city from contacts where business_id = %s "
+                    "and is_seed = false and phone_e164 = %s order by id limit 10",
+                    (business_id, phone),
+                )
+            else:
+                cur.execute(
+                    "select id, business_name, addr_city from contacts where business_id = %s "
+                    "and is_seed = false and business_name ilike %s order by business_name, id "
+                    "limit 10",
+                    (business_id, pattern),
+                )
+            return [(r[0], r[1] or "", r[2]) for r in cur.fetchall()]
+
+
+def business_contact(campaign_id: UUID, contact_id: UUID) -> dict[str, Any]:
+    """One contact of the campaign's own business, for the owner to look at. Refused
+    (`not_your_contact`) for anyone else's."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select c.business_name, c.addr_line1, c.addr_city, c.addr_state, c.addr_zip, "
+                "c.do_not_mail from contacts c join campaigns g on g.business_id = c.business_id "
+                "where c.id = %s and g.id = %s and c.is_seed = false",
+                (contact_id, campaign_id),
+            )
+            row = cur.fetchone()
+    if row is None:
+        raise ValidationError("not_your_contact", "this business holds no such contact")
+    return {
+        "name": row[0], "line1": row[1], "city": row[2], "state": row[3], "zip": row[4],
+        "do_not_mail": row[5],
+    }
+
+
+def monthly_amount(campaign_id: UUID) -> int | None:
+    """The cards for each mailing the owner last agreed, or None."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select (detail->>'cards')::int from campaign_log where campaign_id = %s "
+                "and action = 'monthly_amount' order by id desc limit 1",
+                (campaign_id,),
+            )
+            row = cur.fetchone()
+    return None if row is None else row[0]
 
 
 def campaign_cost(campaign_id: UUID) -> dict[str, Usage]:

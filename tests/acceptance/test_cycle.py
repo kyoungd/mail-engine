@@ -19,9 +19,16 @@ from service.execution import execute_wave
 from service.ingestion import ingest_event
 from service.landing import record_tap, record_visit, submit_lead
 from service.lists import list_report
-from service.queries import campaign_mailings, get_business, get_wave
+from service.queries import campaign_mailings, get_business, get_campaign, get_wave
 from service.waves import preview_audience, resolve_audience
-from tests.cycle_helpers import CARD, contact_id, day, ready_campaign, seed_contact
+from tests.cycle_helpers import (
+    CARD,
+    contact_id,
+    day,
+    own_address,
+    ready_campaign,
+    seed_contact,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +52,19 @@ def _audience(conn, wave_id) -> set:
     return ids
 
 
+def _own(conn, business_id) -> set:
+    """The business's own address, which `_approve` puts on file: its card rides every
+    mailing of that business, and no other business's does."""
+    with conn.cursor() as cur:
+        cur.execute("select id from contacts where is_seed and business_id = %s", (business_id,))
+        own = {row[0] for row in cur.fetchall()}
+    conn.commit()
+    assert len(own) == 1
+    return own
+
+
 def _approve(campaign_id, wave_id) -> None:
+    own_address(get_campaign(campaign_id).business_id)
     approve_mailing(campaign_id, wave_id, "young", preview_audience(wave_id).state_hash)
 
 
@@ -70,9 +89,9 @@ def test_three_drafts_with_the_right_dates_numbers_and_reading_dates(ready):
     assert len(set(names)) == 3 and [name[-2:] for name in names] == ["-1", "-2", "-3"]
     for wave in waves:
         assert get_wave(wave).variant_split == {str(ready.variant_id): 1.0}
-    assert get_wave(waves[0]).audience_rule == {"list": str(ready.list_id)}
+    assert get_wave(waves[0]).audience_rule == {"list": str(ready.list_id), "slice": 1}
     assert get_wave(waves[1]).audience_rule == {
-        "list": str(ready.list_id), "fresh_in_campaign": str(ready.campaign_id),
+        "list": str(ready.list_id), "slice": 1, "fresh_in_campaign": str(ready.campaign_id),
     }
 
 
@@ -107,22 +126,22 @@ def test_another_campaign_s_list_is_refused(ready, campaigns_root, tmp_path):
         plan_cycle(ready.campaign_id, other.list_id, CARD, day(10), 100)
 
 
-def test_a_list_over_the_size_is_trimmed_once_and_all_three_hold_the_same_businesses(
+def test_a_list_over_the_size_is_kept_as_slices_and_all_three_hold_the_same_businesses(
     ready, owner_conn
 ):
     assert list_report(ready.list_id).ready == 6
     waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 4)
     report = list_report(ready.list_id)
-    assert (report.ready, report.trimmed) == (4, 2)
+    assert (report.ready, report.waiting) == (4, 2)
     assert report.found == 6
     audiences = [_audience(owner_conn, wave) for wave in waves]
     assert len(audiences[0]) == 4 and audiences[0] == audiences[1] == audiences[2]
 
 
-def test_a_list_within_the_size_is_not_trimmed(ready):
+def test_a_list_within_the_size_is_one_slice_with_nobody_waiting(ready):
     plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 6)
     report = list_report(ready.list_id)
-    assert (report.ready, report.trimmed) == (6, 0)
+    assert (report.ready, report.waiting) == (6, 0)
 
 
 def test_a_draft_is_moved_and_the_later_ones_follow(ready):
@@ -170,7 +189,8 @@ def sent(ready, owner_conn):
     with owner_conn.cursor() as cur:
         cur.execute(
             "select c.phone_e164, p.mailer_code, p.id from pieces p "
-            "join contacts c on c.id = p.contact_id where p.wave_id = %s", (waves[0],),
+            "join contacts c on c.id = p.contact_id where p.wave_id = %s and not c.is_seed",
+            (waves[0],),
         )
         codes = {int(phone[-4:]): (code, piece) for phone, code, piece in cur.fetchall()}
     owner_conn.commit()
@@ -191,16 +211,18 @@ def test_each_of_the_three_reasons_removes_a_contact_from_the_second_mailing(
 
     everyone = {contact_id(owner_conn, n) for n in range(1, 7)}
     left_out = {contact_id(owner_conn, n) for n in (1, 2, 3)}
-    assert _audience(owner_conn, waves[0]) == everyone
-    assert _audience(owner_conn, waves[1]) == everyone - left_out
-    assert _audience(owner_conn, waves[2]) == everyone - left_out
+    own = _own(owner_conn, ready.business_id)
+    assert _audience(owner_conn, waves[0]) == everyone | own
+    assert _audience(owner_conn, waves[1]) == (everyone - left_out) | own
+    assert _audience(owner_conn, waves[2]) == (everyone - left_out) | own
 
 
 def test_a_visit_alone_does_not_stop_the_second_card(ready, sent, owner_conn):
     waves, codes = sent
     record_visit(codes[4][0], "Mozilla/5.0")
     assert contact_id(owner_conn, 4) in _audience(owner_conn, waves[1])
-    assert len(_audience(owner_conn, waves[1])) == 6
+    assert len(_audience(owner_conn, waves[1]) - _own(owner_conn, ready.business_id)) == 6
+    assert len(_audience(owner_conn, waves[1])) == 6 + 1
 
 
 def test_an_answer_to_another_campaign_s_card_removes_nobody(
@@ -214,13 +236,18 @@ def test_an_answer_to_another_campaign_s_card_removes_nobody(
     _approve(other.campaign_id, other_waves[0])
     execute_wave(other_waves[0], FakePrintApi())
     with owner_conn.cursor() as cur:
-        cur.execute("select mailer_code from pieces where wave_id = %s limit 1", (other_waves[0],))
+        cur.execute(
+            "select p.mailer_code from pieces p join contacts c on c.id = p.contact_id "
+            "where p.wave_id = %s and not c.is_seed limit 1", (other_waves[0],),
+        )
         row = cur.fetchone()
     owner_conn.commit()
     assert row is not None
     record_tap(row[0])
-    assert len(_audience(owner_conn, waves[1])) == 6
-    assert len(_audience(owner_conn, other_waves[1])) == 5
+    own = _own(owner_conn, ready.business_id)
+    assert len(_audience(owner_conn, waves[1]) - own) == 6
+    assert len(_audience(owner_conn, other_waves[1]) - own) == 5
+    assert own <= _audience(owner_conn, waves[1]) and own <= _audience(owner_conn, other_waves[1])
 
 
 # --- 6.3 what may not change after an approval -------------------------------------

@@ -57,7 +57,7 @@ def _show_list(campaign_id: UUID) -> int:
     for reason, count in report.set_aside.items():
         print(f"  set aside, {reason + ':':<12}{count}")
     print(f"  left out by owner:    {report.excluded_by_owner}")
-    print(f"  trimmed to size:      {report.trimmed}")
+    print(f"  waiting (later slices): {report.waiting}")
     print(f"  do not mail:          {report.do_not_mail}")
     print(f"  undeliverable:        {report.undeliverable}")
     print(f"  sharing an address:   {report.shared_address}")

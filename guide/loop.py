@@ -185,11 +185,11 @@ def _close(campaign_id: UUID, model: ModelClient, tools: list[Tool] | None = Non
         return False
     turns = _for_model(campaigns.sitting_turns(campaign_id, last))
     turns.append(Turn(role="owner", text=_CLOSE_REQUEST))
-    text = "".join(
-        event.text
-        for event in model.run_turn(guide_instructions(), turns, [tool.spec for tool in tools])
-        if isinstance(event, TextDelta)
-    )
+    events = list(model.run_turn(guide_instructions(), turns, [tool.spec for tool in tools]))
+    text = "".join(event.text for event in events if isinstance(event, TextDelta))
+    for event in events:
+        if isinstance(event, TurnEnd):
+            campaigns.add_usage_to_sitting(campaign_id, last, event.usage)
     if text.strip():
         campaigns.write_state(campaign_id, text.strip() + "\n")
     campaigns.mark_sitting_closed(campaign_id, last)

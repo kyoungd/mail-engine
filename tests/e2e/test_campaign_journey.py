@@ -33,6 +33,7 @@ from service.lists import latest_list, list_report
 from service.queries import (
     campaign_mailings,
     get_business,
+    campaign_log,
     get_campaign,
     get_variant,
     get_wave,
@@ -67,13 +68,14 @@ STATE = "# Where this campaign stands\n\nThe card is loaded and three mailings a
 class Case:
     number: int
     mode: str
+    offer_code: bool = True
 
     @property
     def has_page(self) -> bool:
         return self.mode != "call"
 
 
-CASES = [Case(1, "page"), Case(2, "call"), Case(3, "both")]
+CASES = [Case(1, "page"), Case(2, "call"), Case(3, "both"), Case(4, "call", offer_code=False)]
 
 
 def _places() -> list:
@@ -113,12 +115,13 @@ def _card(case: Case, colour: str) -> dict:
     back = f"<p>{OFFER}</p><p>Smith Plumbing, Ventura. Licence CSLB 987654.</p>"
     if case.has_page:
         back += "<p>See it: smith-plumbing.pages.example/{{mailer_code}}</p>"
+    names_a_code = case.mode != "page" and case.offer_code
     if case.mode != "page":
-        back += "<p>Call 805 555 0142. Mention DRAIN49.</p>"
+        back += "<p>Call 805 555 0142." + (" Mention DRAIN49." if names_a_code else "") + "</p>"
     return {
         "front_html": _side(f"<h1>{HEADLINE}</h1>", colour),
         "back_html": _side(back, colour),
-        "offer_code": None if case.mode == "page" else "DRAIN49",
+        "offer_code": "DRAIN49" if names_a_code else None,
         "qr_x_in": 7.3 if case.has_page else None,
         "qr_y_in": 0.6 if case.has_page else None,
         "qr_width_in": 1.3 if case.has_page else None,
@@ -300,16 +303,26 @@ def test_an_owner_s_first_campaign_from_signing_in_to_the_first_mailing_sent(
     )
 
     # 11-12. The list: her answers, then the preview. Nothing is fetched yet.
-    journey.say(
+    events = journey.say(
         "Restaurants and cafes within 10 miles of Ventura. About 300 a month. Leave out "
         "chains and my five existing customers.",
         FakeReply("", [_call("list_categories", word="restaurant"),
                        _call("find_place", town="Ventura", region="CA")]),
-        FakeReply("", [_call("count_list", **AREA), _call("sample_list", **AREA)]),
+        FakeReply("", [_call("record_monthly_amount", cards=300),
+                       _call("count_list", **AREA), _call("sample_list", **AREA)]),
         FakeReply("Here is a sample and the count."),
     )
     assert json.loads(journey.tool_results()["count_list"]) == {"matching": 401}
     assert latest_list(campaign.id) is None
+    # Her page shows the preview: the count, a sample, the source and its terms.
+    (shown,) = [data for kind, data in events if kind == "pane" and data["show"] == "list_preview"]
+    preview_pane = client.get(
+        f"/campaigns/{campaign.id}/pane/list-preview",
+        params={"criteria": json.dumps(shown["criteria"])},
+    )
+    assert preview_pane.status_code == 200
+    assert "<strong>401</strong> businesses match" in preview_pane.text
+    assert "Overture, release" in preview_pane.text and "Nobody has checked them" in preview_pane.text
 
     # 13. Fetch and clean: 412 found, 97 set aside, 315 ready.
     journey.say(
@@ -344,7 +357,7 @@ def test_an_owner_s_first_campaign_from_signing_in_to_the_first_mailing_sent(
     report = list_report(list_id)
     assert (report.found, report.undeliverable, report.ready) == (412, 15, 300)
     assert (
-        sum(report.set_aside.values()) + report.excluded_by_owner + report.trimmed
+        sum(report.set_aside.values()) + report.excluded_by_owner + report.waiting
         + report.do_not_mail + report.undeliverable + report.shared_address + report.ready
     ) == report.found
 
@@ -361,6 +374,11 @@ def test_an_owner_s_first_campaign_from_signing_in_to_the_first_mailing_sent(
         FakeReply("", [ToolCall(id="card-2", name="submit_card", input=_card(case, "#0b5cad"))]),
         FakeReply("Done. The checker passes it."),
     )
+    # Her page shows both sides of the card as it now stands.
+    for side in ("front", "back"):
+        assert client.get(
+            f"/campaigns/{campaign.id}/pane/card/friday-night/{side}"
+        ).status_code == 200
 
     # 17. The landing page, where there is one. Only she can set where leads go.
     if case.has_page:
@@ -386,6 +404,10 @@ def test_an_owner_s_first_campaign_from_signing_in_to_the_first_mailing_sent(
     assert "#0b5cad" in variant.creative["front"] and "#b00020" not in variant.creative["front"]
     assert ("page" in variant.creative) is case.has_page
     assert ("qr" in variant.creative) is case.has_page
+    # A phone card with no offer code is hers to choose: it loads, and the record says so.
+    assert [e.detail for e in campaign_log(campaign.id) if e.action == "loaded_over_advice"] == (
+        [] if case.offer_code else [{"card_name": "friday-night", "advice": ["no_offer_code"]}]
+    )
 
     # 19. The plan for the cycle: three mailings with their reading dates.
     journey.say(
@@ -399,7 +421,7 @@ def test_an_owner_s_first_campaign_from_signing_in_to_the_first_mailing_sent(
         (2, "draft", FIRST + timedelta(weeks=4), FIRST + timedelta(weeks=8, days=-1)),
         (3, "draft", FIRST + timedelta(weeks=8), FIRST + timedelta(weeks=16)),
     ]
-    assert list_report(list_id).trimmed == 0
+    assert list_report(list_id).waiting == 0
 
     # Day 1 ends: the guide writes the campaign's current-state file.
     stage.model.script.append(FakeReply(STATE))

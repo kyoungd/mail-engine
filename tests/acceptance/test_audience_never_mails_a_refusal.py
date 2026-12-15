@@ -109,6 +109,7 @@ def _values(list_id) -> dict[str, object]:
         "area_code": ["818"],
         "not_responded_to_wave": str(uuid4()),
         "list": str(list_id),
+        "slice": 1,
         "fresh_in_campaign": str(uuid4()),
         "limit": 1000,
     }
@@ -133,12 +134,21 @@ def test_the_world_holds_refusals_and_mailable_contacts(world, owner_conn):
 
 def test_no_audience_for_any_key_or_pair_of_keys_holds_a_refusal(world, owner_conn):
     values = _values(world)
-    rules = [{}] + [{key: values[key]} for key in values] + [
-        {a: values[a], b: values[b]} for a, b in combinations(values, 2)
+
+    def rule_of(*keys: str) -> dict[str, object]:
+        """A slice is always a slice of a list, so it brings its list."""
+        made = {key: values[key] for key in keys}
+        if "slice" in made:
+            made["list"] = values["list"]
+        return made
+
+    rules = [{}] + [rule_of(key) for key in values] + [
+        rule_of(a, b) for a, b in combinations(values, 2)
     ]
-    assert len(rules) == 1 + 11 + 55
+    assert len(rules) == 1 + 12 + 66
     reached = set()
     with owner_conn.cursor() as cur:
+        cur.execute("update list_members set slice = 1 where list_id = %s", (world,))
         cur.execute(FORBIDDEN_SQL)
         forbidden = {r[0] for r in cur.fetchall()}
         for rule in rules:

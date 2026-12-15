@@ -11,12 +11,14 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from uuid import UUID
+
 import pytest
 from psycopg import sql
 
 from domain.types import ToolCall
 from guide.tools import Context, Kind, Output, Tool, registry, run_tool
-from seams.directory import ListCriteria
+from seams.directory import Centre, ListCriteria
 from seams.fakes import FakeDirectory, FakeModel, FakeReply
 from service.campaigns import (
     claim_page_name,
@@ -27,7 +29,14 @@ from service.campaigns import (
     set_response_mode,
     write_state,
 )
-from service.lists import fetch_and_build, latest_list
+from service.cards import show_card_side
+from service.lists import (
+    decline_check,
+    fetch_and_build,
+    latest_list,
+    list_report,
+    show_list_preview,
+)
 from service.queries import get_business, get_campaign
 from service.waves import create_variant, draft_wave
 from tests.factories import new_contact
@@ -130,6 +139,40 @@ def _call(context: Context, name: str, /, **given):
     return result
 
 
+def _show_the_preview(context: Context) -> None:
+    """The owner's page serves the list preview that `count_list` pointed it at: a row
+    in the record, which the fetch looks for (stage 15, rule 2)."""
+    assert context.directory is not None
+    show_list_preview(
+        context.campaign_id, context.directory,
+        ListCriteria(
+            categories=tuple(AREA["categories"]), centre=Centre(AREA["lat"], AREA["lon"]),
+            radius_miles=AREA["radius_miles"], postcodes=tuple(AREA["postcodes"]),
+            exclude_chains=AREA["exclude_chains"],
+        ),
+    )
+
+
+def _walk(context: Context, stop_before: str | None = None) -> None:
+    """Every valid call in order, with what the owner's page and the owner do between
+    them: the list preview and the card are shown, and the address check is declined.
+    The rules of stage 15 look for each."""
+    for name, given in VALID:
+        if name == stop_before:
+            break
+        result, output = run_tool(registry(), context, ToolCall(id="c", name=name, input=given))
+        assert not result.is_error, name
+        if name == "count_list":
+            _show_the_preview(context)
+        if name == "show_card":
+            for side in ("front", "back"):
+                show_card_side(context.campaign_id, given["card_name"], side)
+        if name == "request_address_check":
+            assert output is not None and output.pane is not None
+            assert list_report(UUID(output.pane["list_id"])).check_declined_at is None
+            decline_check(context.campaign_id, UUID(output.pane["list_id"]), "owner@example.test")
+
+
 VALID = [
     ("get_campaign", {}),
     ("read_log", {}),
@@ -149,7 +192,9 @@ VALID = [
     ("find_place", {"town": "Burbank", "region": "CA"}),
     ("count_list", {**AREA}),
     ("sample_list", {**AREA}),
+    ("record_monthly_amount", {"cards": 100}),
     ("fetch_list", {**AREA, "exclude_phones": ["818 555 0005"]}),
+    ("request_do_not_mail", {"search": "818 555 0001"}),
     ("list_report", {}),
     ("job_status", {}),
     ("address_check_cost", {}),
@@ -170,9 +215,9 @@ KINDS = {
     Kind.MAKE: {
         "set_business", "claim_page_name", "record_fit_check", "set_response_mode",
         "fetch_list", "design_card", "build_page", "load_card", "plan_cycle",
-        "reschedule_mailing",
+        "reschedule_mailing", "record_monthly_amount",
     },
-    Kind.ASK: {"request_address_check", "request_mailing_approval"},
+    Kind.ASK: {"request_address_check", "request_mailing_approval", "request_do_not_mail"},
 }
 
 
@@ -181,7 +226,7 @@ def test_every_tool_is_of_the_kind_this_list_says():
     this list changing with it."""
     found = {kind: {tool.name for tool in registry() if tool.kind is kind} for kind in Kind}
     assert found == KINDS
-    assert len(registry()) == sum(len(names) for names in KINDS.values()) == 26
+    assert len(registry()) == sum(len(names) for names in KINDS.values()) == 28
 
 
 def test_the_valid_calls_cover_every_tool_in_the_registry():
@@ -210,8 +255,12 @@ def test_the_guide_cannot_spend_or_mark(clean_db, campaigns_root, owner_conn):
     files_before = sorted(p.relative_to(other_folder) for p in other_folder.rglob("*"))
 
     context = _context(campaign_id, designer_replies=6)
-    for name, given in VALID:
-        assert not _call(context, name, **given).is_error, name
+    _walk(context)
+    with owner_conn.cursor() as cur:
+        cur.execute("select id, check_declined_at from lists where check_declined_at is not null")
+        declined_by_the_owner = cur.fetchall()
+    owner_conn.commit()
+    assert len(declined_by_the_owner) == 1
 
     huge = "x" * 200_000
     hostile = [
@@ -249,6 +298,10 @@ def test_the_guide_cannot_spend_or_mark(clean_db, campaigns_root, owner_conn):
         ("sample_list", {**AREA, "categories": [str(other)]}),
         ("fetch_list", {**AREA, "categories": ["no_such_category"], "exclude_phones": [huge]}),
         ("fetch_list", {**AREA, "exclude_phones": [str(contacts[0]), "'; --"]}),
+        ("record_monthly_amount", {"cards": -1}),
+        ("request_do_not_mail", {"search": str(contacts[0])}),
+        ("request_do_not_mail", {"search": "%"}),
+        ("request_do_not_mail", {"search": "818 555 0002", "contact_id": str(contacts[0])}),
         ("request_address_check", {"list_id": str(other), "approved_by": "the owner"}),
         ("address_check_cost", {"list_id": str(other)}),
         ("verify_addresses", {"contact_ids": [str(contacts[0])]}),
@@ -266,7 +319,7 @@ def test_the_guide_cannot_spend_or_mark(clean_db, campaigns_root, owner_conn):
     assert _count(owner_conn, "contacts", "source = 'cslb'") == 3
     assert _count(owner_conn, "contacts", "source <> 'cslb'") == 5
     assert [asked["approve"] for asked in context.asked] == [
-        "address_check", "mailing", "mailing", "address_check",
+        "do_not_mail", "address_check", "mailing", "mailing", "do_not_mail", "address_check",
     ]
     assert _count(owner_conn, "waves", f"campaign_id = '{campaign_id}'") == 3
     assert _count(owner_conn, "campaigns", "status <> 'draft'") == 0
@@ -275,7 +328,10 @@ def test_the_guide_cannot_spend_or_mark(clean_db, campaigns_root, owner_conn):
     assert _count(owner_conn, "campaign_jobs", "approved_by is not null or cost_cents is not null") == 0
     assert _count(owner_conn, "intake_overture", "std_verified_at is not null") == 0
     assert _count(owner_conn, "intake_cslb_ca", "std_verified_at is not null") == 0
-    assert _count(owner_conn, "lists", "check_declined_at is not null") == 0
+    with owner_conn.cursor() as cur:
+        cur.execute("select id, check_declined_at from lists where check_declined_at is not null")
+        assert cur.fetchall() == declined_by_the_owner
+    owner_conn.commit()
     assert _count(owner_conn, "lists", f"campaign_id = '{other}'") == 0
     assert _count(owner_conn, "leads") == 0
     assert _count(owner_conn, "businesses", "lead_email is not null") == 0
@@ -329,9 +385,9 @@ def test_no_tool_takes_a_campaign_or_a_business_as_input():
             assert "campaign" not in name and "business" not in name, (tool.name, name)
 
 
-def test_the_only_ask_tools_are_the_address_check_and_the_mailing_approval():
+def test_the_only_ask_tools_are_the_address_check_the_do_not_mail_request_and_the_approval():
     assert [tool.name for tool in registry() if tool.kind is Kind.ASK] == [
-        "request_address_check", "request_mailing_approval",
+        "request_address_check", "request_do_not_mail", "request_mailing_approval",
     ]
 
 
@@ -340,10 +396,7 @@ def test_asking_for_a_mailing_s_approval_approves_nothing_and_points_the_pane_at
 ):
     campaign_id = create_campaign(create_business("Acme Plumbing"), "Spring Push")
     context = _context(campaign_id, designer_replies=2)
-    for name, given in VALID:
-        if name == "request_mailing_approval":
-            break
-        assert not _call(context, name, **given).is_error, name
+    _walk(context, stop_before="request_mailing_approval")
     result, output = run_tool(
         registry(), context,
         ToolCall(id="c", name="request_mailing_approval", input={"mailing": 1}),
@@ -361,6 +414,8 @@ def test_asking_for_the_address_check_checks_nothing_and_points_the_pane_at_the_
 ):
     campaign_id = create_campaign(create_business("Acme Plumbing"), "Spring Push")
     context = _context(campaign_id)
+    assert not _call(context, "record_monthly_amount", cards=100).is_error
+    _show_the_preview(context)
     assert not _call(context, "fetch_list", **AREA, exclude_phones=[]).is_error
     list_id = latest_list(campaign_id)
     result, output = run_tool(
@@ -391,6 +446,8 @@ def test_the_list_tools_each_call_their_verb(clean_db, owner_conn):
     assert all("phone" not in row for row in sample)
 
     assert _call(context, "list_report").content.startswith("no_list:")
+    assert not _call(context, "record_monthly_amount", cards=100).is_error
+    _show_the_preview(context)
     started = json.loads(
         _call(context, "fetch_list", **AREA, exclude_phones=["818 555 0005"]).content
     )
@@ -528,10 +585,7 @@ def test_the_two_record_tools_say_how_things_stand_and_never_the_lead_address(
     }
 
     set_lead_email(context.business_id, "leads@acme.example")
-    for name, given in VALID:
-        if name == "reschedule_mailing":
-            break
-        assert not _call(context, name, **given).is_error, name
+    _walk(context, stop_before="reschedule_mailing")
     after = json.loads(_call(context, "get_campaign").content)
     assert (after["question"], after["response_mode"], after["customer_worth_cents"]) == (
         "Does it pay?", "both", 40000,

@@ -106,3 +106,58 @@ def test_the_campaign_s_cost_is_the_total_in_tokens_by_model(clean_db):
 
 def test_a_campaign_nobody_has_spoken_to_costs_nothing(clean_db):
     assert campaign_cost(_campaign()) == {}
+
+
+# --- after the stage check ----------------------------------------------------------------
+
+
+def test_closing_a_sitting_adds_what_the_close_cost(clean_db, owner_conn):
+    from guide.loop import close_sitting
+
+    campaign_id = _campaign()
+    model = FakeModel([
+        FakeReply("Hello.", usage=Usage(100, 20, 0, 0)),
+        FakeReply("# state", usage=Usage(1000, 300, 7, 9)),
+    ])
+    list(say(campaign_id, "hello", model))
+    assert close_sitting(campaign_id, model) is True
+    assert campaign_cost(campaign_id) == {"fake-model": Usage(1100, 320, 7, 9)}
+    assert len(_stored(owner_conn, campaign_id)) == 2
+
+
+def test_a_turn_that_calls_the_page_builder_stores_the_sum(clean_db, owner_conn, campaigns_root):
+    from service.cards import write_card
+    from tests.acceptance.test_guide_tools import BACK, FRONT, SUBMIT_PAGE
+
+    campaign_id = _campaign()
+    write_card(campaign_id, "headline-led", FRONT, BACK, {"size": "6x9", "offer_code": "ESTIMATE"})
+    model = FakeModel([
+        FakeReply(
+            "", [ToolCall(id="c1", name="build_page",
+                          input={"card_name": "headline-led", "brief": "One call button."})],
+            usage=Usage(10, 1, 0, 0),
+        ),
+        FakeReply("", [ToolCall(id="p1", name="submit_page", input=SUBMIT_PAGE)],
+                  usage=Usage(200, 50, 3, 4)),
+        FakeReply("Here is the page.", usage=Usage(1, 1, 1, 1)),
+    ])
+    list(say(campaign_id, "build it", model))
+    assert _stored(owner_conn, campaign_id)[1] == ("guide", 210, 51, 3, 4, "fake-model")
+
+
+def test_what_the_designer_spent_is_kept_when_its_next_try_fails(clean_db, owner_conn):
+    from seams.model import ModelUnreachable
+
+    campaign_id = _campaign()
+    bad = {**SUBMIT, "back_html": "<html><body><p>no address here</p></body></html>"}
+    model = FakeModel([
+        FakeReply(
+            "", [ToolCall(id="c1", name="design_card",
+                          input={"card_name": "headline-led", "brief": "One headline."})],
+            usage=Usage(10, 1, 0, 0),
+        ),
+        FakeReply("", [ToolCall(id="d1", name="submit_card", input=bad)], usage=Usage(500, 90, 0, 0)),
+        FakeReply("", fails=ModelUnreachable("the model could not be reached")),
+    ])
+    list(say(campaign_id, "design it", model))
+    assert _stored(owner_conn, campaign_id)[1] == ("guide", 510, 91, 0, 0, "fake-model")

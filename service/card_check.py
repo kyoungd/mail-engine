@@ -228,11 +228,15 @@ def check_card(creative: dict[str, Any], response_mode: str = "page") -> list[Pr
         offer_code = creative.get("offer_code") or ""
         if not offer_code or offer_code not in "".join(_read(back).text):
             problems.append(
+                # No code at all is the owner's choice, said once and recorded when the
+                # card is loaded (PRD FR-6). A code that is named and not printed is a
+                # broken card.
                 Problem(
                     "no_offer_code",
                     "back",
-                    True,
-                    "a card answered by phone needs an offer_code printed on the back"
+                    bool(offer_code),
+                    "the card has no offer code, so a call it brings cannot be told from "
+                    "any other call and this mailing cannot be measured by phone"
                     if not offer_code
                     else f"the offer code {offer_code} is not printed on the back",
                 )

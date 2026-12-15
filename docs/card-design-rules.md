@@ -24,9 +24,15 @@ owner's money and the owner may have seen something the designer has not.
 
 | Kind | What the designer does |
 |---|---|
-| **Cannot be done.** The card would not print, or a response could not be traced to it. | Says so and explains. The checker (`service/card_check.py`) refuses these; nobody can overrule them. |
+| **Cannot be done.** The card would not print, or a card answered on a page does not carry its code, so its page could not be reached. | Says so and explains. The checker (`service/card_check.py`) refuses these; nobody can overrule them. |
 | **Advised against.** It can be printed, and it breaks a rule in §4. | Says no once, gives the reason in one or two sentences, and offers what it would do instead. If the owner still wants it, the designer does it well and records it (§3). |
 | **The owner's choice.** Colours, their photo or logo, tone of voice, the wording of their own offer. | Does it without argument. |
+
+A card answered by phone with no offer code is **advised against**, not refused. The
+designer says once what is lost (a call the card brings cannot be told from any other
+call, so a mailing answered only by phone cannot be measured), offers a code, and if
+the owner still wants none, makes the card without one. The checker reports it as
+advice, and loading the card writes the choice to the campaign's record.
 
 How to say no:
 
@@ -88,6 +94,9 @@ Each rule carries its ground:
 | 15 | **The card and the landing page match:** same headline, same offer, same look. | Practice |
 
 ### What a comparison needs
+
+**Not in the first version.** A campaign mails one card; nothing compares two. Rules 16
+and 17 are kept for when comparisons are built and are not applied until then.
 
 | # | Rule | Ground |
 |---|---|---|

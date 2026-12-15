@@ -30,7 +30,7 @@ from service.cards import load_card, write_card
 from service.lists import approve_address_check, decline_check
 from service.queries import campaign_log
 from service.waves import preview_audience
-from tests.cycle_helpers import CARD, day, ready_campaign
+from tests.cycle_helpers import CARD, day, own_address, ready_campaign
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
@@ -262,13 +262,14 @@ def test_approving_a_mailing_logs_the_fingerprint_the_count_and_the_price(
 ):
     ready = ready_campaign(campaigns_root, tmp_path)
     waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    own_address(ready.business_id)
     shown = preview_audience(waves[0])
     approve_mailing(ready.campaign_id, waves[0], OWNER, shown.state_hash)
     (entry,) = campaign_log(ready.campaign_id)
     assert (entry.actor, entry.actor_email, entry.action) == ("owner", OWNER, "mailing_approved")
     assert entry.detail == {
-        "wave_id": str(waves[0]), "fingerprint": shown.state_hash, "count": 6,
-        "price_cents": 87, "total_cents": 6 * 87,
+        "wave_id": str(waves[0]), "fingerprint": shown.state_hash, "count": 7,
+        "price_cents": 87, "total_cents": 7 * 87,
     }
 
 
@@ -299,6 +300,7 @@ def test_the_sign_off_buttons_log_the_signed_in_address(clean_db, campaigns_root
     client = TestClient(app, follow_redirects=False)
     ready = ready_campaign(campaigns_root, tmp_path)
     waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    own_address(ready.business_id)
     base = f"/campaigns/{ready.campaign_id}"
     assert client.post(f"{base}/check/{ready.list_id}/decline").status_code == 303
     assert client.post(
@@ -309,3 +311,63 @@ def test_the_sign_off_buttons_log_the_signed_in_address(clean_db, campaigns_root
         ("owner", OWNER, "address_check_declined"),
         ("owner", OWNER, "mailing_approved"),
     ]
+
+
+# --- after the stage check ----------------------------------------------------------------
+
+
+def test_the_approval_and_its_row_are_one_act(clean_db, campaigns_root, tmp_path, monkeypatch):
+    """A row that could not be written leaves the mailing a draft: there is never an
+    approved mailing with nothing in the record."""
+    import service.campaigns as campaigns
+    from service.queries import campaign_mailings
+
+    ready = ready_campaign(campaigns_root, tmp_path)
+    waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    own_address(ready.business_id)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("the log could not be written")
+
+    monkeypatch.setattr(campaigns, "log_action", broken)
+    with pytest.raises(RuntimeError):
+        approve_mailing(ready.campaign_id, waves[0], OWNER, preview_audience(waves[0]).state_hash)
+    assert [m.status for m in campaign_mailings(ready.campaign_id)] == ["draft", "draft", "draft"]
+
+
+def test_a_tool_that_crashes_is_logged_before_the_crash_goes_on(clean_db):
+    from guide.tools import Output, Tool
+
+    def broken(context: Context, given: dict) -> Output:
+        raise RuntimeError("something nobody expected")
+
+    campaign_id = _campaign()
+    tools = [Tool("broken", "broken", {"type": "object", "properties": {}}, Kind.MAKE, broken)]
+    with pytest.raises(RuntimeError):
+        run_tool(tools, _context(campaign_id), ToolCall(id="c1", name="broken", input={}))
+    (entry,) = campaign_log(campaign_id)
+    assert (entry.action, entry.detail["refused"], entry.detail["code"]) == (
+        "broken", True, "crashed",
+    )
+    assert "something nobody expected" not in str(entry.detail)
+
+
+def test_the_address_check_button_logs_the_signed_in_address(clean_db, campaigns_root, tmp_path):
+    from seams.fakes import FakeVerifier
+    from web.api import _address_verifier, _job_starter
+    from web.background import start_job_inline
+
+    app.dependency_overrides[_address_verifier] = lambda: FakeVerifier()
+    app.dependency_overrides[_job_starter] = lambda: start_job_inline
+    client = TestClient(app, follow_redirects=False)
+    ready = ready_campaign(campaigns_root, tmp_path)
+    response = client.post(
+        f"/campaigns/{ready.campaign_id}/check/{ready.list_id}", data={"count": "6"}
+    )
+    app.dependency_overrides.clear()
+    assert response.status_code == 303
+    (entry,) = campaign_log(ready.campaign_id)
+    assert (entry.actor, entry.actor_email, entry.action) == (
+        "owner", OWNER, "address_check_approved",
+    )
+    assert entry.detail == {"list_id": str(ready.list_id), "count": 6, "cost_cents": 24}

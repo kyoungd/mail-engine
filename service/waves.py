@@ -10,6 +10,7 @@ suppressed contacts are always excluded, unconditionally.
 import hashlib
 import json
 from datetime import UTC, datetime
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
@@ -36,6 +37,7 @@ _AUDIENCE_KEYS = {
     "area_code",
     "not_responded_to_wave",
     "list",
+    "slice",
     "fresh_in_campaign",
     "limit",
 }
@@ -56,6 +58,15 @@ def validate_audience_rule(rule: dict[str, Any]) -> None:
     unknown = set(rule) - _AUDIENCE_KEYS
     if unknown:
         raise ValidationError("unknown_audience_key", f"unknown audience keys: {sorted(unknown)}")
+    if "slice" in rule:
+        number = rule["slice"]
+        if (
+            "list" not in rule or isinstance(number, bool) or not isinstance(number, int)
+            or number < 1
+        ):
+            raise ValidationError(
+                "bad_slice", "a slice is a positive whole number and names its list"
+            )
     if "limit" in rule:
         limit = rule["limit"]
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
@@ -138,6 +149,18 @@ def _audience_where(
             )
         )
         params.append(str(rule["list"]))
+    if "slice" in rule:
+        if "list" not in rule:
+            raise ValidationError("bad_slice", "a slice names its list")
+        # One slice of that list (implementation-plan.md 15.4): the members numbered
+        # into it when the cycle was planned. Never a member of another slice.
+        clauses.append(
+            sql.SQL(
+                "exists (select 1 from list_members m where m.contact_id = c.id "
+                "and m.list_id = %s::uuid and m.slice = %s)"
+            )
+        )
+        params.extend([str(rule["list"]), rule["slice"]])
     if "fresh_in_campaign" in rule:
         # Left out of a cycle's later mailings: anyone who, on a card of this campaign,
         # had it returned, sent the form, or tapped to call. This is NOT
@@ -280,10 +303,9 @@ def approved_audience(
         (business_id,),
     )
     seeds = [r[0] for r in cur.fetchall()]
+    # A seed retired since the approval is no longer a seed and is marked do not mail
+    # (`retire_seed`), so it has already been counted above.
     approved_seeds = {r[0] for r in kept if r[1]}
-    retired = len(approved_seeds - set(seeds))
-    if retired:
-        left["seed_retired"] = retired
     return [*send, *seeds], left, len(set(seeds) - approved_seeds)
 
 
@@ -587,7 +609,30 @@ def preview_audience(wave_id: UUID) -> AudiencePreview:
     )
 
 
-def approve_wave(wave_id: UUID, approved_by: str, state_hash: str | None = None) -> None:
+def approve_standalone_wave(
+    wave_id: UUID, approved_by: str, state_hash: str | None = None
+) -> None:
+    """The older engine's approval, for a wave with no campaign. A campaign's mailing
+    is approved only by the owner's button (`service.campaigns.approve_mailing`), which
+    checks the campaign and writes the record."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("select campaign_id from waves where id = %s", (wave_id,))
+            row = cur.fetchone()
+    if row is not None and row[0] is not None:
+        raise ValidationError(
+            "campaign_mailing",
+            "this mailing belongs to a campaign; it is approved from the campaign's page",
+        )
+    approve_wave(wave_id, approved_by, state_hash)
+
+
+def approve_wave(
+    wave_id: UUID,
+    approved_by: str,
+    state_hash: str | None = None,
+    on_approved: Callable[[Any, int, int], None] | None = None,
+) -> None:
     """Validate all preconditions and record who/when. Does NOT execute. When a
     `state_hash` is supplied (the UI carries the preview's), approval is rejected if the
     audience has drifted since — you approve exactly what you saw."""
@@ -655,6 +700,10 @@ def approve_wave(wave_id: UUID, approved_by: str, state_hash: str | None = None)
                     "select %s, unnest(%s::uuid[])",
                     (wave_id, audience),
                 )
+            if on_approved is not None:
+                # In this transaction: what the caller records exists exactly when
+                # the approval does.
+                on_approved(cur, len(audience), price_cents)
 
 
 def wave_proofs(wave_id: UUID, print_api: PrintApi) -> list[VariantProof]:
@@ -693,7 +742,7 @@ def cancel_wave(wave_id: UUID) -> None:
     """Valid until status='executing'. After that, mail is physical."""
     with transaction() as conn:
         with conn.cursor() as cur:
-            cur.execute("select status from waves where id = %s", (wave_id,))
+            cur.execute("select status from waves where id = %s for update", (wave_id,))
             row = cur.fetchone()
             if row is None:
                 raise ValidationError("no_wave", f"no wave {wave_id}")

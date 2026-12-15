@@ -242,13 +242,14 @@ def test_a_sign_off_already_showing_can_be_pressed_with_the_model_down(
     from service.campaigns import plan_cycle
     from service.queries import campaign_mailings
     from service.waves import preview_audience
-    from tests.cycle_helpers import CARD, day, ready_campaign
+    from tests.cycle_helpers import CARD, day, own_address, ready_campaign
     from web.api import _proof_client
 
     monkeypatch.setenv("LANDING_DOMAIN", "pages.example")
     app.dependency_overrides[_proof_client] = lambda: FakePrintApi()
     ready = ready_campaign(campaigns_root, tmp_path)
     waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 100)
+    own_address(ready.business_id)
     model.script.append(FakeReply("", fails=ModelUnreachable("the model could not be reached")))
     events = _events(
         client.post(f"/campaigns/{ready.campaign_id}/say", data={"text": "hello"}).text

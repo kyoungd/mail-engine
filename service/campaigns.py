@@ -343,12 +343,29 @@ def activate_campaign(campaign_id: UUID) -> None:
 
 
 def plan_cycle(
-    campaign_id: UUID, list_id: UUID, card_name: str, first_date: date, size: int
+    campaign_id: UUID, list_id: UUID, card_name: str, first_date: date,
+    size: int | None = None,
 ) -> list[UUID]:
     """Draft the cycle: CYCLE_MAILINGS mailings of one card to one list,
     CYCLE_GAP_WEEKS apart, each with the day it is read (C11). A list with more ready
-    businesses than `size` is trimmed here, once, in a fixed order, so all the mailings
+    businesses than `size` is numbered here, once, in a fixed order, into slices of
+    `size`; the cycle mails slice 1 and the rest wait, so all the mailings
     go to the same businesses (C21). Each mailing still needs its own approval."""
+    if size is None:
+        with transaction() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "select (detail->>'cards')::int from campaign_log where campaign_id = %s "
+                    "and action = 'monthly_amount' order by id desc limit 1",
+                    (campaign_id,),
+                )
+                recorded = cur.fetchone()
+        if recorded is None:
+            raise ValidationError(
+                "no_monthly_amount",
+                "no size was given and no monthly amount is recorded for this campaign",
+            )
+        size = recorded[0]
     if isinstance(size, bool) or not isinstance(size, int) or size < 1:
         raise ValidationError("bad_size", f"size must be a positive whole number, got {size!r}")
     if first_date <= datetime.now(UTC).date():
@@ -396,23 +413,20 @@ def plan_cycle(
                 if contact_id not in seeds
             ]
             ready.sort(key=lambda contact_id: hashlib.md5(str(contact_id).encode()).hexdigest())
-            beyond = ready[size:]
-            if beyond:
-                cur.execute(
-                    "delete from list_members where list_id = %s and contact_id = any(%s)",
-                    (list_id, beyond),
-                )
-                cur.execute(
-                    "update lists set counts = jsonb_set(counts, '{trimmed}', "
-                    "to_jsonb((counts->>'trimmed')::int + %s)) where id = %s",
-                    (len(beyond), list_id),
-                )
+            # Every ready member is numbered into a slice of `size`, in that fixed order.
+            # Nobody is deleted: the slices after the first wait for a later cycle.
+            cur.execute(
+                "update list_members m set slice = numbered.slice from "
+                "unnest(%s::uuid[], %s::int[]) as numbered(contact_id, slice) "
+                "where m.list_id = %s and m.contact_id = numbered.contact_id",
+                (ready, [n // size + 1 for n in range(len(ready))], list_id),
+            )
 
             gap = timedelta(weeks=CYCLE_GAP_WEEKS)
             dates = [first_date + gap * n for n in range(CYCLE_MAILINGS)]
             waves: list[UUID] = []
             for n, scheduled_for in enumerate(dates, start=1):
-                rule: dict[str, Any] = {"list": str(list_id)}
+                rule: dict[str, Any] = {"list": str(list_id), "slice": 1}
                 if n > 1:
                     rule["fresh_in_campaign"] = str(campaign_id)
                 read_on = (
@@ -477,23 +491,30 @@ def approve_mailing(
             if cur.fetchone() is None:
                 raise ValidationError("no_mailing", f"the campaign has no mailing {wave_id}")
             _require_ready(cur, campaign_id)
-    approve_wave(wave_id, approved_by, state_hash)
-    with transaction() as conn:
-        with conn.cursor() as cur:
+            # PRD section 6, rule 6: every mailing includes a card to the owner's own
+            # address, so they see what arrived and when.
             cur.execute(
-                "select approved_audience_count, approved_price_cents from waves where id = %s",
-                (wave_id,),
+                "select 1 from contacts c join campaigns g on g.business_id = c.business_id "
+                "where g.id = %s and c.is_seed limit 1",
+                (campaign_id,),
             )
-            row = cur.fetchone()
-            assert row is not None
-            log_action(
-                campaign_id, "owner", "mailing_approved",
-                {
-                    "wave_id": str(wave_id), "fingerprint": state_hash, "count": row[0],
-                    "price_cents": row[1], "total_cents": row[0] * row[1],
-                },
-                actor_email=approved_by, cur=cur,
-            )
+            if cur.fetchone() is None:
+                raise ValidationError(
+                    "no_seed",
+                    "the business has no address of its own on file, so no card of this "
+                    "mailing would come back to the owner",
+                )
+    def record(cur: Any, count: int, price_cents: int) -> None:
+        log_action(
+            campaign_id, "owner", "mailing_approved",
+            {
+                "wave_id": str(wave_id), "fingerprint": state_hash, "count": count,
+                "price_cents": price_cents, "total_cents": count * price_cents,
+            },
+            actor_email=approved_by, cur=cur,
+        )
+
+    approve_wave(wave_id, approved_by, state_hash, on_approved=record)
     activate_campaign(campaign_id)
 
 
@@ -566,6 +587,77 @@ def log_action(
             write(own)
 
 
+def log_once(
+    campaign_id: UUID, actor: str, action: str, detail: dict[str, Any]
+) -> None:
+    """Write a row unless the campaign already has one with this action and exactly
+    this detail: something shown twice was shown."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select 1 from campaign_log where campaign_id = %s and action = %s "
+                "and detail = %s::jsonb limit 1",
+                (campaign_id, action, Json(detail)),
+            )
+            if cur.fetchone() is None:
+                log_action(campaign_id, actor, action, detail, cur=cur)
+
+
+def require_fit_check(campaign_id: UUID) -> None:
+    """PRD section 6, rule 1: no card work before the fit check is recorded."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select customer_worth_cents from campaigns where id = %s", (campaign_id,)
+            )
+            row = cur.fetchone()
+    if row is None:
+        raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+    if row[0] is None:
+        raise ValidationError(
+            "no_fit_check",
+            "the fit check is not recorded yet: what a customer is worth, and whether "
+            "mail can pay, come before any card",
+        )
+
+
+def record_do_not_mail(campaign_id: UUID, contact_id: UUID, recorded_by: str) -> None:
+    """The owner's button (PRD FR-7): a reader asked the business not to be mailed.
+    Checks that the contact is this campaign's business's, marks it with the one verb
+    that marks (`suppress`, permanent), and writes the record. The record names the
+    contact by its id only: it is never edited, so nothing in it could be removed."""
+    from service.contacts import suppress
+
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select c.do_not_mail from contacts c "
+                "join campaigns g on g.business_id = c.business_id "
+                "where c.id = %s and g.id = %s and c.is_seed = false",
+                (contact_id, campaign_id),
+            )
+            row = cur.fetchone()
+    if row is None:
+        raise ValidationError("not_your_contact", "this business holds no such contact")
+    if row[0]:
+        return
+    suppress(contact_id, "mail", "the owner recorded a request not to be mailed")
+    log_action(
+        campaign_id, "owner", "do_not_mail_recorded", {"contact_id": str(contact_id)},
+        actor_email=recorded_by,
+    )
+
+
+def record_monthly_amount(campaign_id: UUID, cards: int) -> None:
+    """How many cards the owner agreed to mail each time. Written to the record before
+    a list is fetched (rule 2); a cycle takes its size from the latest one."""
+    if isinstance(cards, bool) or not isinstance(cards, int) or cards < 1:
+        raise ValidationError(
+            "bad_amount", f"the monthly amount is a positive whole number of cards, got {cards!r}"
+        )
+    log_action(campaign_id, "guide", "monthly_amount", {"cards": cards})
+
+
 def _require_campaign(cur, campaign_id: UUID) -> None:
     cur.execute("select 1 from campaigns where id = %s", (campaign_id,))
     if cur.fetchone() is None:
@@ -625,6 +717,20 @@ def append_message(
             row = cur.fetchone()
             assert row is not None
             return row[0]
+
+
+def add_usage_to_sitting(campaign_id: UUID, sitting: int, usage: Usage) -> None:
+    """What closing a sitting cost, added to the sitting's last guide message."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select id from campaign_messages where campaign_id = %s and sitting = %s "
+                "and role = 'guide' and model is not null order by id desc limit 1",
+                (campaign_id, sitting),
+            )
+            row = cur.fetchone()
+    if row is not None:
+        add_usage(row[0], usage)
 
 
 def sitting_turns(campaign_id: UUID, sitting: int) -> list[Turn]:
