@@ -19,6 +19,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import anthropic
+import httpx2
 
 from domain.types import TextDelta, ToolCall, ToolSpec, Turn, TurnEnd, Usage
 from seams.model import (
@@ -97,6 +98,10 @@ class AnthropicModel:
         self.effort = effort
         self.max_tokens = max_tokens
 
+    @property
+    def name(self) -> str:
+        return self.model
+
     def run_turn(
         self, system: str, turns: list[Turn], tools: list[ToolSpec]
     ) -> Iterator[ModelEvent]:
@@ -130,7 +135,7 @@ class AnthropicModel:
                     if event.type == "text":
                         yield TextDelta(event.text)
                 message = stream.get_final_message()
-        except anthropic.APIError as error:
+        except (anthropic.AnthropicError, httpx2.HTTPError) as error:
             raise ModelUnreachable(
                 f"the model could not be reached ({type(error).__name__})"
             ) from error

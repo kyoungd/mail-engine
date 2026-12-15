@@ -14,24 +14,33 @@ from domain.types import TextDelta, ToolCall, ToolSpec, Turn, TurnEnd
 ModelEvent = TextDelta | ToolCall | TurnEnd
 
 
-class ModelRefused(RuntimeError):
+class ModelFailure(RuntimeError):
+    """A reply that did not arrive whole. Its four kinds are below."""
+
+
+class ModelRefused(ModelFailure):
     """The model declined to answer."""
 
 
-class ModelCutOff(RuntimeError):
+class ModelCutOff(ModelFailure):
     """The reply hit the token limit before it was finished."""
 
 
-class BadToolInput(RuntimeError):
+class BadToolInput(ModelFailure):
     """The model asked for a tool that does not exist, or with input that does not
     match the tool's schema."""
 
 
-class ModelUnreachable(RuntimeError):
+class ModelUnreachable(ModelFailure):
     """The provider could not be reached or answered with an error of its own."""
 
 
 class ModelClient(Protocol):
+    @property
+    def name(self) -> str:
+        """The model's name, as it is stored beside what a reply cost."""
+        ...
+
     def run_turn(
         self, system: str, turns: list[Turn], tools: list[ToolSpec]
     ) -> Iterator[ModelEvent]:

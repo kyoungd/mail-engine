@@ -267,3 +267,47 @@ def test_an_error_from_the_providers_library_is_our_own_unreachable():
     with pytest.raises(ModelUnreachable) as raised:
         _run(client)
     assert "anthropic" not in str(raised.value).lower()
+
+
+def test_any_error_of_the_providers_library_is_our_own_unreachable():
+    import anthropic
+
+    from seams.model import ModelUnreachable
+
+    def stream(**request):
+        raise anthropic.AnthropicError("the credentials could not be read")
+
+    client = _Client([], _message([TEXT]))
+    client.messages = SimpleNamespace(stream=stream)
+    with pytest.raises(ModelUnreachable):
+        _run(client)
+
+
+def test_a_connection_dropped_in_the_middle_of_a_reply_is_our_own_unreachable():
+    import httpx2
+
+    from seams.model import ModelUnreachable
+
+    class _Dropped(_Stream):
+        def __iter__(self):
+            yield SimpleNamespace(type="text", text="Tell me ")
+            raise httpx2.ReadError("the connection was closed")
+
+    client = _Client([], _message([TEXT]))
+    client.messages = SimpleNamespace(stream=lambda **request: _Dropped([], _message([TEXT])))
+    with pytest.raises(ModelUnreachable) as raised:
+        _run(client)
+    assert "httpx" not in str(raised.value).lower()
+
+
+def test_the_four_failures_are_one_family():
+    from seams.model import (
+        BadToolInput,
+        ModelCutOff,
+        ModelFailure,
+        ModelRefused,
+        ModelUnreachable,
+    )
+
+    for kind in (BadToolInput, ModelCutOff, ModelRefused, ModelUnreachable):
+        assert issubclass(kind, ModelFailure)

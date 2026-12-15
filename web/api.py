@@ -46,7 +46,7 @@ from service.lists import approve_address_check, check_preview, decline_check, f
 from web.background import start_job
 from seams.anthropic_model import AnthropicModel
 from seams.card_renderer import CardRenderer, ChromeRenderer, find_chrome
-from seams.model import ModelClient
+from seams.model import ModelClient, ModelFailure
 from service.campaigns import approve_mailing, conversation, latest_pane, start_campaign
 from service.cards import campaign_progress, read_card, read_card_side
 from service.landing import LandingView, set_lead_email
@@ -627,7 +627,11 @@ def ui_say(
 
 @app.post("/campaigns/{campaign_id}/done")
 def ui_done(campaign_id: UUID, model: ModelClient = Depends(_guide_model)):
-    close_sitting(campaign_id, model)
+    try:
+        close_sitting(campaign_id, model)
+    except ModelFailure:
+        # The sitting stays open and its state file is written at the next close.
+        pass
     return RedirectResponse(f"/campaigns/{campaign_id}", status_code=303)
 
 
@@ -748,7 +752,7 @@ def ui_check(
 ):
     """The owner's button: check the list's addresses with the post office. Carries
     the count the owner was shown; a changed count is refused."""
-    contact_ids, cost_cents = approve_address_check(campaign_id, list_id, count)
+    contact_ids, cost_cents = approve_address_check(campaign_id, list_id, count, approved_by)
 
     def work() -> dict[str, Any]:
         report = verify_addresses(verifier, contact_ids=contact_ids)
@@ -759,8 +763,10 @@ def ui_check(
 
 
 @app.post("/campaigns/{campaign_id}/check/{list_id}/decline")
-def ui_decline_check(campaign_id: UUID, list_id: UUID):
-    decline_check(campaign_id, list_id)
+def ui_decline_check(
+    campaign_id: UUID, list_id: UUID, declined_by: str = Depends(_approver)
+):
+    decline_check(campaign_id, list_id, declined_by)
     return _check_pane(campaign_id, list_id)
 
 

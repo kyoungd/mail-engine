@@ -384,3 +384,30 @@ def test_the_step_route_changes_nothing_and_refuses_an_unknown_campaign(clean_db
 
     assert client.get(f"/campaigns/{uuid4()}/step").status_code == 409
     assert client.post(f"/campaigns/{uuid4()}/step").status_code == 405
+
+
+# --- 13.1, after the stage check: "done for today" with the model down ---------------------
+
+
+def test_done_for_today_with_the_model_down_returns_to_the_page_with_nothing_lost(
+    clean_db, model
+):
+    from seams.model import ModelUnreachable
+    from service.campaigns import sitting_state
+
+    campaign_id = start_campaign("Acme Plumbing", "Spring Push")
+    model.script += [
+        FakeReply("one"),
+        FakeReply("", fails=ModelUnreachable("the model could not be reached")),
+        FakeReply("two"),
+    ]
+    client.post(f"/campaigns/{campaign_id}/say", data={"text": "first"})
+    response = client.post(f"/campaigns/{campaign_id}/done", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/campaigns/{campaign_id}"
+    assert read_state(campaign_id) == ""
+    assert sitting_state(campaign_id)[2] == 0
+    events = _events(client.post(f"/campaigns/{campaign_id}/say", data={"text": "more"}).text)
+    assert events[0] == ("text", {"text": "two"})
+    assert {m.sitting for m in conversation(campaign_id)} == {1}

@@ -15,6 +15,8 @@ from derivation.rules import INBOUND_TYPES
 from domain.enums import ContactStage
 from domain.errors import ValidationError
 from domain.types import (
+    LogEntry,
+    Usage,
     ActivationCard,
     Business,
     Campaign,
@@ -324,6 +326,36 @@ def list_businesses() -> list[Business]:
         with conn.cursor() as cur:
             cur.execute(f"select {_BUSINESS_COLS} from businesses order by created_at, id")
             return [_business(r) for r in cur.fetchall()]
+
+
+def campaign_log(campaign_id: UUID, limit: int | None = None) -> list[LogEntry]:
+    """A campaign's record, oldest first; with `limit`, its newest rows."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select id, at, actor, actor_email, action, detail from campaign_log "
+                "where campaign_id = %s order by id desc limit %s",
+                (campaign_id, limit),
+            )
+            rows = cur.fetchall()
+    return [
+        LogEntry(id=r[0], at=r[1], actor=r[2], actor_email=r[3], action=r[4], detail=r[5])
+        for r in reversed(rows)
+    ]
+
+
+def campaign_cost(campaign_id: UUID) -> dict[str, Usage]:
+    """What the guide has cost on a campaign, in tokens, by model. Money is worked out
+    where the total is shown: the price of a token changes."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select model, sum(input_tokens), sum(output_tokens), "
+                "sum(cache_read_tokens), sum(cache_write_tokens) from campaign_messages "
+                "where campaign_id = %s and model is not null group by model order by model",
+                (campaign_id,),
+            )
+            return {r[0]: Usage(int(r[1]), int(r[2]), int(r[3]), int(r[4])) for r in cur.fetchall()}
 
 
 def campaign_made(campaign_id: UUID) -> tuple[bool, bool, bool]:

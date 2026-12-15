@@ -23,12 +23,15 @@ from uuid import UUID
 
 from derivation.readout import cards_per_customer
 from domain.errors import ValidationError
-from domain.types import ToolCall, ToolResult, ToolSpec
+from domain.types import ToolCall, ToolResult, ToolSpec, Usage
 from seams.card_renderer import CardRenderer
 from seams.directory import Centre, Directory, ListCriteria
-from seams.model import ModelClient
+from seams.model import ModelClient, ModelFailure
 from derivation.campaign_step import campaign_step
 from service import campaign_jobs, campaigns, cards, lists, queries, waves
+
+
+_LOG_ROWS_SHOWN = 100
 
 
 class Kind(StrEnum):
@@ -48,6 +51,9 @@ class Context:
     # The one thing the guide may start that runs on after its reply: a list fetch.
     start_fetch: Callable[[ListCriteria, tuple[str, ...]], UUID] | None = None
     asked: list[dict[str, Any]] = field(default_factory=list)
+    # What the designer and the page builder cost, for the loop to add to the reply
+    # that called them.
+    spent: list[Usage] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -153,6 +159,22 @@ def _get_campaign(context: Context, given: dict[str, Any]) -> Output:
                 "mailings": _mailing_lines(context),
                 "step": _strip_step(context),
             }
+        )
+    )
+
+
+def _read_log(context: Context, given: dict[str, Any]) -> Output:
+    return Output(
+        json.dumps(
+            [
+                {
+                    "at": entry.at.isoformat(timespec="seconds"),
+                    "who": entry.actor_email or entry.actor,
+                    "action": entry.action,
+                    "detail": entry.detail,
+                }
+                for entry in queries.campaign_log(context.campaign_id, limit=_LOG_ROWS_SHOWN)
+            ]
         )
     )
 
@@ -477,6 +499,15 @@ def _request_mailing_approval(context: Context, given: dict[str, Any]) -> Output
 def registry() -> list[Tool]:
     return [
         Tool(
+            "read_log",
+            "Read the campaign's record: every step you took and whether it was refused, "
+            "and every sign-off of the owner, oldest first. It cannot be changed. Use it "
+            "to answer what was done, when, and by whom.",
+            _schema(),
+            Kind.LOOK,
+            _read_log,
+        ),
+        Tool(
             "list_categories",
             "Search the business directory's own category names for a word (for "
             "example 'plumb' or 'restaurant'). A list can only be asked for by these "
@@ -724,13 +755,37 @@ def registry() -> list[Tool]:
 
 
 def run_tool(tools: list[Tool], context: Context, call: ToolCall) -> tuple[ToolResult, Output | None]:
-    """Run one call. A refusal by a verb goes back to the model as an error result
-    with the code and the detail; any other exception stops the turn."""
+    """Run one call and write it to the campaign's record. A refusal by a verb goes
+    back to the model as an error result with the code and the detail. A failure of the
+    model a tool itself calls is recorded and raised for the loop to say; any other
+    exception stops the turn."""
+    given = dict(call.input) if isinstance(call.input, dict) else {"input": call.input}
+    if isinstance(given.get("exclude_phones"), list):
+        # The log is never edited, so a number written to it could never be removed.
+        given["exclude_phones"] = {"count": len(given["exclude_phones"])}
     tool = next((tool for tool in tools if tool.name == call.name), None)
+    refusal: ValidationError | None = None
+    output: Output | None = None
     if tool is None:
-        return ToolResult(call.id, f"no_tool: there is no tool named {call.name}", True), None
-    try:
-        output = tool.handler(context, call.input)
-    except ValidationError as refusal:
+        refusal = ValidationError("no_tool", f"there is no tool named {call.name}")
+    else:
+        try:
+            output = tool.handler(context, call.input)
+        except ValidationError as refused:
+            refusal = refused
+        except ModelFailure:
+            campaigns.log_action(
+                context.campaign_id, "guide", call.name,
+                {"input": given, "refused": True, "code": "model_failed",
+                 "why": "the model this step needs did not answer"},
+            )
+            raise
+    campaigns.log_action(
+        context.campaign_id, "guide", call.name,
+        {"input": given, "refused": False} if refusal is None
+        else {"input": given, "refused": True, "code": refusal.code, "why": str(refusal)},
+    )
+    if refusal is not None or output is None:
+        assert refusal is not None
         return ToolResult(call.id, f"{refusal.code}: {refusal}", True), None
     return ToolResult(call.id, output.content), output

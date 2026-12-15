@@ -168,9 +168,10 @@ def _state_hash(
     contact_ids: list[str],
     variant_split: dict[str, Any],
     creative_checksums: dict[str, str],
+    price_cents: int,
 ) -> str:
     """Fingerprint of exactly what a preview showed — the resolved audience, the variant
-    split, AND each variant's creative. approve_wave carries it back so a wave whose
+    split, each variant's creative, AND the price for each card. approve_wave carries it back so a wave whose
     audience OR creative drifted since preview cannot be approved stale: you approve the
     exact creative you proofed, not merely the same variant id."""
     canonical = json.dumps(
@@ -178,6 +179,7 @@ def _state_hash(
             "audience": sorted(contact_ids),
             "variants": variant_split,
             "creatives": creative_checksums,
+            "price_cents": price_cents,
         },
         sort_keys=True,
     )
@@ -232,6 +234,57 @@ def list_business(cur, list_id: Any) -> UUID | None:
     cur.execute("select business_id from lists where id = %s::uuid", (str(list_id),))
     row = cur.fetchone()
     return row[0] if row else None
+
+
+def approved_audience(
+    cur, wave_id: UUID, business_id: UUID | None
+) -> tuple[list[UUID], dict[str, int], int] | None:
+    """Who a mailing with a kept audience is sent to today, or None for a mailing that
+    kept none. The approved contacts who may still be mailed, then the business's own
+    addresses; nobody else, whatever the rule would select now. Returns them in a fixed
+    order, how many approved contacts left by reason, and how many of the business's
+    addresses were added since the approval.
+
+    The reasons are the always-on clauses of `_audience_where` and the undeliverable
+    exclusion of `resolve_audience`, asked again at the moment of print."""
+    cur.execute(
+        "select c.id, c.is_seed, c.do_not_mail, c.address_undeliverable, "
+        "c.stage_snapshot = 'suppressed' from wave_audience a "
+        "join contacts c on c.id = a.contact_id where a.wave_id = %s order by c.id",
+        (wave_id,),
+    )
+    kept = cur.fetchall()
+    if not kept:
+        return None
+    primary = _primary_rows(cur, [r[0] for r in kept if not r[1]])
+    send: list[UUID] = []
+    left: dict[str, int] = {}
+    for contact_id, is_seed, do_not_mail, bad_address, suppressed in kept:
+        if is_seed:
+            continue
+        reason = (
+            "do_not_mail" if do_not_mail
+            else "address_undeliverable" if bad_address
+            else "suppressed" if suppressed
+            else "undeliverable"
+            if primary.get(contact_id, (None, None))[0] == _UNDELIVERABLE
+            else None
+        )
+        if reason is None:
+            send.append(contact_id)
+        else:
+            left[reason] = left.get(reason, 0) + 1
+    cur.execute(
+        "select id from contacts where is_seed and business_id is not distinct from %s "
+        "order by id",
+        (business_id,),
+    )
+    seeds = [r[0] for r in cur.fetchall()]
+    approved_seeds = {r[0] for r in kept if r[1]}
+    retired = len(approved_seeds - set(seeds))
+    if retired:
+        left["seed_retired"] = retired
+    return [*send, *seeds], left, len(set(seeds) - approved_seeds)
 
 
 def resolve_audience(
@@ -526,7 +579,9 @@ def preview_audience(wave_id: UUID) -> AudiencePreview:
         by_stage=by_stage,
         estimated_cost_cents=len(rows) * piece_cost_cents(),
         sample=sample,
-        state_hash=_state_hash([str(r[0]) for r in rows], variant_split, checksums),
+        state_hash=_state_hash(
+            [str(r[0]) for r in rows], variant_split, checksums, piece_cost_cents()
+        ),
         excluded_undeliverable=resolved.excluded_undeliverable,
         deduped_delivery_point=resolved.deduped_delivery_point,
     )
@@ -572,20 +627,34 @@ def approve_wave(wave_id: UUID, approved_by: str, state_hash: str | None = None)
             if not audience:
                 raise ValidationError("empty_audience", "audience resolves to zero contacts")
 
+            price_cents = piece_cost_cents()
             if state_hash is not None:
                 checksums = _creative_checksums(cur, variant_split)
-                current = _state_hash([str(x) for x in audience], variant_split, checksums)
+                current = _state_hash(
+                    [str(x) for x in audience], variant_split, checksums, price_cents
+                )
                 if current != state_hash:
                     raise ValidationError(
                         "stale_preview",
-                        "the audience has drifted since preview; re-preview before approving",
+                        "the audience, the card or the price has changed since the preview; "
+                        "re-preview before approving",
                     )
 
             cur.execute(
                 "update waves set status = 'approved', approved_by = %s, "
-                "approved_at = now(), approved_audience_count = %s where id = %s",
-                (approved_by, len(audience), wave_id),
+                "approved_at = now(), approved_audience_count = %s, "
+                "approved_price_cents = %s where id = %s",
+                (approved_by, len(audience), price_cents, wave_id),
             )
+            # A mailing of a campaign keeps who it was approved for, and print sends
+            # nobody else. A wave with no campaign (the older engine) keeps none.
+            cur.execute("delete from wave_audience where wave_id = %s", (wave_id,))
+            if campaign_id is not None:
+                cur.execute(
+                    "insert into wave_audience (wave_id, contact_id) "
+                    "select %s, unnest(%s::uuid[])",
+                    (wave_id, audience),
+                )
 
 
 def wave_proofs(wave_id: UUID, print_api: PrintApi) -> list[VariantProof]:
@@ -633,3 +702,4 @@ def cancel_wave(wave_id: UUID) -> None:
             if row[0] == "cancelled":
                 return
             cur.execute("update waves set status = 'cancelled' where id = %s", (wave_id,))
+            cur.execute("delete from wave_audience where wave_id = %s", (wave_id,))

@@ -652,7 +652,66 @@ is at 0020, so it needs a `git pull` before it is used.
 is down still answers with an error page. The step route is not refused for another
 business's campaign: nothing ties a signed-in user to a business until phase 3.
 
-**Next:** stage 14. Also the domain, the host and `SMTP_*`. **Owed by the operator:**
+**Stage 13, after its check (2026-12-14, with stage 14):** the independent check
+found three gaps in 13.1, each fixed with a failing test first. A model failure
+inside a tool that calls the model itself (the designer, the page builder) ended the
+reply with no message; it is now said, the tool's result is stored as failed, and
+the row in the log says `model_failed`. "Done for today" with the model down now
+returns to the page with the sitting open. The seam wraps every error of the
+provider's library and a connection dropped mid-reply; the four failures share one
+base, `ModelFailure`. Two of the three "not done" lines above no longer hold: only
+the browser's side of 13.7 and the step route's ownership remain.
+
+### Stage 14: the record, and what is approved is what prints (2026-12-14; 14.5 not run)
+
+- **Migrations 0021, 0022, 0023,** the plan's drafts unchanged, applied to
+  `mailengine_test`, `mailengine_chatbox_dev` and `mailengine_campaign`; each is at
+  `0023.approved-audience`.
+- **14.1 The log.** `campaign_log`; the database refuses an update or a delete.
+  `log_action` in `service/campaigns.py` is the one writer. `run_tool` writes a row
+  for every tool the guide runs (name, inputs, refused and why); `exclude_phones` is
+  written as a count, because a number in the log could never be removed. The owner's
+  rows carry the signed-in address: `mailing_approved` (fingerprint, count, price,
+  total), `address_check_approved`, `address_check_declined`. `fit_warning_passed`
+  and `loaded_over_advice` are written by `record_fit_check` and `load_card`. The
+  guide has one read-only tool, `read_log` (26 tools now). The log records actions,
+  not what the owner typed.
+- **14.2 What the guide costs.** Each guide message stores its four token counts and
+  the model's name (the model seam has a `name`). The designer's and the page
+  builder's tokens are added to the reply that called them. `campaign_cost` totals
+  tokens by model; `python -m jobs.campaign_cli campaign cost <id>` and entry 12 of
+  `make console` show it. No price of a token is stored or applied.
+- **14.3 The approved audience is kept.** Approving a mailing of a campaign stores
+  exactly the previewed contacts in `wave_audience`, in the approval's transaction,
+  and the price for each card on the wave. The fingerprint includes the price, so a
+  changed price makes a preview stale. A cancel removes the stored audience. A wave
+  with no campaign keeps no audience (the price is stored on every approval).
+- **14.4 Print sends only who was approved.** For a mailing with a kept audience,
+  `execute_wave` sends the approved contacts who may still be mailed (not do not
+  mail, not address-undeliverable, not suppressed, no undeliverable verdict), plus
+  the business's own addresses read at print. A contact added since is not sent; one
+  who only left the rule is still sent; the 10% rule does not apply. The report says
+  how many left and why, and how many of the business's addresses were added. A wave
+  with no kept audience keeps the old rule.
+- **Tests:** `test_campaign_log.py`, `test_guide_cost.py`,
+  `test_approved_audience.py` (the standing invariant: a contact who may not be
+  mailed is never sent, marked before the approval, after it, or during the drop).
+  Suite: 1627 passed. `make e2e`: 4 passed. ruff and pyright clean.
+
+**What follows from 14.3:** a contact in an approved mailing's kept audience cannot
+be deleted until that row is, as with its pieces, events and leads. A seed added
+after an approval is sent, so a mailing can print one card more than was priced; the
+report shows it (`seeds_added`).
+
+**Frozen tests changed in stage 14, each shown to the operator first:**
+`test_guide_tools.py` (`read_log` in the two registry lists, 25 tools to 26) and
+`test_landing.py` (`wave_audience` cleared before a contact is deleted).
+
+**Not done: 14.5, the rehearsal.** It is run by hand in a browser, and
+`scripts/campaign-rehearsal.sh check` refuses today: `SMTP_HOST`, `SMTP_USER` and
+`SMTP_PASS` are missing and `LANDING_DOMAIN` is not a real domain.
+
+**Next:** 14.5 once those are set, then stage 15. **Owed by the operator:**
 - **`mailengine_dev` after its rebuild** (see the incident above): reload DNC and
   partners there if contact-engine work needs them. `tests/guard.py` still allows a
   test run against `mailengine_dev`.

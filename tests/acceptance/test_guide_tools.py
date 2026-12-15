@@ -132,6 +132,7 @@ def _call(context: Context, name: str, /, **given):
 
 VALID = [
     ("get_campaign", {}),
+    ("read_log", {}),
     ("get_business", {}),
     ("set_business", {"name": None, "phone": "818 555 0142", "web_address": None,
                       "licence": "CSLB 123456", "town": "Burbank"}),
@@ -164,7 +165,7 @@ KINDS = {
     Kind.LOOK: {
         "get_campaign", "get_business", "fit_check", "list_categories", "find_place",
         "count_list", "sample_list", "list_report", "address_check_cost", "job_status",
-        "show_card", "show_page", "preview_mailing",
+        "show_card", "show_page", "preview_mailing", "read_log",
     },
     Kind.MAKE: {
         "set_business", "claim_page_name", "record_fit_check", "set_response_mode",
@@ -180,7 +181,7 @@ def test_every_tool_is_of_the_kind_this_list_says():
     this list changing with it."""
     found = {kind: {tool.name for tool in registry() if tool.kind is kind} for kind in Kind}
     assert found == KINDS
-    assert len(registry()) == sum(len(names) for names in KINDS.values()) == 25
+    assert len(registry()) == sum(len(names) for names in KINDS.values()) == 26
 
 
 def test_the_valid_calls_cover_every_tool_in_the_registry():

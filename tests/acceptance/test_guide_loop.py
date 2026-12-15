@@ -455,3 +455,63 @@ def test_a_close_during_a_turn_is_refused_and_the_state_file_is_untouched(clean_
     assert read_state(campaign_id) == "# before\n"
     assert sitting_state(campaign_id)[2] == 0
     assert close_sitting(campaign_id, closer) is True
+
+
+# --- 13.1, after the stage check: a model failure inside a tool ----------------------------
+
+
+@pytest.mark.parametrize("failure", FAILURES, ids=lambda failure: type(failure).__name__)
+def test_a_model_failure_inside_a_tool_is_said_and_the_sitting_still_replays(
+    clean_db, failure
+):
+    from service.queries import campaign_log
+
+    def design(context: Context, given: dict) -> Output:
+        raise failure
+
+    tools = [Tool("design_it", "design", EMPTY, Kind.MAKE, design)]
+    campaign_id = _campaign()
+    model = FakeModel([
+        FakeReply("One moment.", [_call("design_it")]),
+        FakeReply("Shall I try again?"),
+    ])
+    events = list(say(campaign_id, "design a card", model, tools=tools))
+
+    assert isinstance(events[-1], SayEnd)
+    assert STILL_THERE in _text(events) and type(failure).__name__ not in _text(events)
+    turns = sitting_turns(campaign_id, 1)
+    assert [turn.role for turn in turns] == ["owner", "guide", "tool", "guide"]
+    (result,) = turns[2].results
+    assert result.is_error and result.content.startswith("model_failed:")
+    (entry,) = campaign_log(campaign_id)
+    assert (entry.action, entry.detail["refused"], entry.detail["code"]) == (
+        "design_it", True, "model_failed",
+    )
+
+    assert _text(say(campaign_id, "what happened?", model, tools=tools)) == "Shall I try again?"
+    _, sent, _ = model.sent[1]
+    assert [turn.role for turn in sent] == ["owner", "guide", "tool", "guide", "owner"]
+
+
+def test_a_tool_that_ran_before_the_failing_one_keeps_its_result(clean_db):
+    def fine(context: Context, given: dict) -> Output:
+        return Output("done")
+
+    def broken(context: Context, given: dict) -> Output:
+        raise ModelUnreachable("the model could not be reached")
+
+    tools = [
+        Tool("fine", "fine", EMPTY, Kind.LOOK, fine),
+        Tool("broken", "broken", EMPTY, Kind.MAKE, broken),
+        Tool("never", "never", EMPTY, Kind.LOOK, fine),
+    ]
+    campaign_id = _campaign()
+    model = FakeModel([FakeReply("", [
+        _call("fine", "c1"), _call("broken", "c2"), _call("never", "c3"),
+    ])])
+    list(say(campaign_id, "go", model, tools=tools))
+    results = sitting_turns(campaign_id, 1)[2].results
+    assert [(r.call_id, r.is_error) for r in results] == [
+        ("c1", False), ("c2", True), ("c3", True),
+    ]
+    assert results[0].content == "done" and "did not run" in results[2].content

@@ -190,7 +190,7 @@ def test_the_mark_survives_deletion_of_the_contact(mailed, owner_conn):
     )[0]
     request_stop(mailed.codes[0])
     contact = mailed.contact_ids[0]
-    for table in ("leads", "events", "pieces", "intake_cslb_ca"):
+    for table in ("leads", "events", "pieces", "wave_audience", "intake_cslb_ca"):
         _rows(owner_conn, f"delete from {table} where contact_id = %s returning 1", (contact,))
     _rows(owner_conn, "delete from contacts where id = %s returning 1", (contact,))
     assert _rows(

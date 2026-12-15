@@ -167,6 +167,7 @@ def build_page(context: Any, card_name: str, brief: str, model: ModelClient) -> 
         events = list(model.run_turn(system, turns, [SUBMIT]))
         end = events[-1]
         assert isinstance(end, TurnEnd)
+        context.spent.append(end.usage)
         call = next(
             (e for e in events if isinstance(e, ToolCall) and e.name == SUBMIT.name), None
         )

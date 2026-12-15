@@ -25,7 +25,7 @@ from uuid import UUID
 from db.readonly import readonly_connection
 from domain.errors import ValidationError
 from seams.card_renderer import CardRenderer
-from service.campaigns import write_whole
+from service.campaigns import log_action, write_whole
 from service.card_check import BLEED_INCHES, Problem, check_card
 from service.page_check import check_page
 from service.queries import campaign_made, get_business, get_campaign
@@ -210,7 +210,9 @@ def load_card(
     folder, response_mode, question, page_name = _campaign(campaign_id)
     creative, own_hypothesis = _read_card(folder, card_name)
 
-    refusing = [p for p in _problems(creative, response_mode, renderer) if p.refuses]
+    found = _problems(creative, response_mode, renderer)
+    advice = [p.name for p in found if not p.refuses]
+    refusing = [p for p in found if p.refuses]
     if refusing:
         raise ValidationError(
             "card_refused",
@@ -238,7 +240,9 @@ def load_card(
                 "no_page", f"card {card_name} has no page, and this campaign is answered on one"
             )
         business = get_business(get_campaign(campaign_id).business_id)
-        refusing = [p for p in check_page(creative, business) if p.refuses]
+        found = check_page(creative, business)
+        advice += [p.name for p in found if not p.refuses]
+        refusing = [p for p in found if p.refuses]
         if refusing:
             raise ValidationError(
                 "page_refused",
@@ -261,14 +265,21 @@ def load_card(
             )
             existing = cur.fetchone()
     if existing is None:
-        return create_variant(name, hypothesis, creative, campaign_id=campaign_id)
-    try:
-        update_variant(existing[0], name, hypothesis, creative)
-    except ValidationError as refusal:
-        if refusal.code != "frozen":
-            raise
-        raise ValidationError(
-            "card_frozen",
-            f"card {card_name} is in an approved mailing; a revision needs a new card name",
-        ) from None
-    return existing[0]
+        variant_id = create_variant(name, hypothesis, creative, campaign_id=campaign_id)
+    else:
+        try:
+            update_variant(existing[0], name, hypothesis, creative)
+        except ValidationError as refusal:
+            if refusal.code != "frozen":
+                raise
+            raise ValidationError(
+                "card_frozen",
+                f"card {card_name} is in an approved mailing; a revision needs a new card name",
+            ) from None
+        variant_id = existing[0]
+    if advice:
+        log_action(
+            campaign_id, "guide", "loaded_over_advice",
+            {"card_name": card_name, "advice": advice},
+        )
+    return variant_id

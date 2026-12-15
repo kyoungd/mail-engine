@@ -19,6 +19,8 @@ OWNED_THROUGH: dict[str, tuple[str, str]] = {
     "waves": ("campaign_id", "campaigns"),
     "variants": ("campaign_id", "campaigns"),
     "campaign_messages": ("campaign_id", "campaigns"),
+    "campaign_log": ("campaign_id", "campaigns"),
+    "wave_audience": ("wave_id", "waves"),
     "campaign_jobs": ("campaign_id", "campaigns"),
     "list_members": ("list_id", "lists"),
     "pieces": ("contact_id", "contacts"),

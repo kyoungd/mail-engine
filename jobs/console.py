@@ -389,6 +389,13 @@ def _roster_action() -> int:
     return main(["list"])
 
 
+def _campaign_cost() -> int:
+    from jobs.campaign_cli import main
+
+    campaign = _ask("campaign id")
+    return main(["campaign", "cost", campaign]) if campaign else 0
+
+
 def _assign() -> int:
     return _step_assign()
 
@@ -564,6 +571,7 @@ ACTIONS: dict[str, tuple[str, Callable[[], int]]] = {
     "9": ("manage area-code subscriptions", _manage_subscriptions),
     "10": ("help", _help),
     "11": ("register main-site sales rep", _create_sales_rep_action),
+    "12": ("what the guide has cost on a campaign (tokens)", _campaign_cost),
 }
 
 

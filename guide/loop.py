@@ -34,6 +34,7 @@ from seams.model import (
     BadToolInput,
     ModelClient,
     ModelCutOff,
+    ModelFailure,
     ModelRefused,
     ModelUnreachable,
 )
@@ -69,7 +70,6 @@ _FAILURE_WORDS: dict[type[Exception], str] = {
         f"I cannot be reached at the moment. {_STILL_THERE} Try again in a few minutes."
     ),
 }
-_MODEL_FAILURES = tuple(_FAILURE_WORDS)
 
 
 def _failure_words(failure: Exception) -> str:
@@ -169,6 +169,15 @@ def close_sitting(
         return _close(campaign_id, model, tools)
 
 
+def _add(one: Usage, other: Usage) -> Usage:
+    return Usage(
+        one.input_tokens + other.input_tokens,
+        one.output_tokens + other.output_tokens,
+        one.cache_read_tokens + other.cache_read_tokens,
+        one.cache_write_tokens + other.cache_write_tokens,
+    )
+
+
 def _close(campaign_id: UUID, model: ModelClient, tools: list[Tool] | None = None) -> bool:
     tools = registry() if tools is None else tools
     last, _, closed = campaigns.sitting_state(campaign_id)
@@ -212,7 +221,7 @@ def say(
         if not is_open:
             try:
                 _close(campaign_id, model, tools)
-            except _MODEL_FAILURES as failure:
+            except ModelFailure as failure:
                 close_failure = failure
         if is_open or close_failure is not None:
             sitting = last
@@ -260,21 +269,19 @@ def say(
                         calls.append(event)
                     else:
                         end = event
-            except _MODEL_FAILURES as failure:
+            except ModelFailure as failure:
                 words = ("\n\n" if said else "") + _failure_words(failure)
                 campaigns.append_message(campaign_id, sitting, "guide", "".join(said) + words)
                 yield TextDelta(words)
                 yield SayEnd(usage)
                 return
             assert end is not None, "the model ended a turn without a TurnEnd"
-            usage = Usage(
-                usage.input_tokens + end.usage.input_tokens,
-                usage.output_tokens + end.usage.output_tokens,
-                usage.cache_read_tokens + end.usage.cache_read_tokens,
-                usage.cache_write_tokens + end.usage.cache_write_tokens,
-            )
+            usage = _add(usage, end.usage)
             text = "".join(said)
-            campaigns.append_message(campaign_id, sitting, "guide", text, blocks=end.blocks)
+            reply = campaigns.append_message(
+                campaign_id, sitting, "guide", text, blocks=end.blocks,
+                usage=end.usage, model=model.name,
+            )
             turns.append(Turn(role="guide", text=text, blocks=end.blocks))
             if not calls:
                 yield SayEnd(usage)
@@ -295,13 +302,35 @@ def say(
             )
             results: list[ToolResult] = []
             pane: dict[str, Any] | None = None
+            tool_failure: ModelFailure | None = None
             for call in calls:
+                if tool_failure is not None:
+                    results.append(
+                        ToolResult(call.id, "not_run: this step did not run; an earlier one failed", True)
+                    )
+                    continue
                 yield ToolStarted(call.name)
-                result, output = run_tool(tools, context, call)
+                try:
+                    result, output = run_tool(tools, context, call)
+                except ModelFailure as failure:
+                    tool_failure = failure
+                    results.append(
+                        ToolResult(
+                            call.id, "model_failed: the model this step needs did not answer", True
+                        )
+                    )
+                    continue
                 results.append(result)
                 if output is not None and output.pane is not None:
                     pane = output.pane
                     yield PaneChange(pane)
+            if context.spent:
+                by_tools = Usage()
+                for one in context.spent:
+                    by_tools = _add(by_tools, one)
+                context.spent.clear()
+                campaigns.add_usage(reply, by_tools)
+                usage = _add(usage, by_tools)
             campaigns.set_tool_results(
                 tool_message,
                 [
@@ -310,6 +339,12 @@ def say(
                 ],
                 pane,
             )
+            if tool_failure is not None:
+                words = ("\n\n" if text else "") + _failure_words(tool_failure)
+                campaigns.append_message(campaign_id, sitting, "guide", words.strip())
+                yield TextDelta(words)
+                yield SayEnd(usage)
+                return
             turns.append(Turn(role="tool", results=tuple(results)))
 
         campaigns.append_message(campaign_id, sitting, "guide", _CAP_MESSAGE)

@@ -273,7 +273,7 @@ report asks for the owner's counts. Nothing else is sent.
 | What happens | What the owner sees |
 |---|---|
 | A function refuses (a card the checker refuses, a list that is resting) | The guide says what was refused and why, in plain words |
-| The model cannot be reached, declines, or is cut off | The conversation says so. Everything already made is still there; nothing is lost and nothing was sent. A sign-off that is already showing can still be pressed, because the buttons do not need the model. Built in step 13.1; the one gap is "Done for today" pressed while the model is down, which answers with an error page. |
+| The model cannot be reached, declines, or is cut off | The conversation says so. Everything already made is still there; nothing is lost and nothing was sent. A sign-off that is already showing can still be pressed, because the buttons do not need the model. Built in step 13.1. This holds for a failure inside the designer or the page builder too, and "Done for today" pressed while the model is down returns to the page with the sitting left open. |
 | The guide is unsure what the owner meant | It asks. It does not guess at anything of the third kind. |
 
 ## 6. The model behind the guide  *(decided)*

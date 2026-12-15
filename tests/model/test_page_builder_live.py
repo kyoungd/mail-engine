@@ -33,6 +33,7 @@ def model():
 class _Counting:
     def __init__(self, inner, record) -> None:
         self.inner, self.record = inner, record
+        self.name = inner.name
 
     def run_turn(self, system, turns, tools):
         for event in self.inner.run_turn(system, turns, tools):

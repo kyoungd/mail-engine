@@ -13,7 +13,7 @@ from service.campaigns import create_business, create_campaign
 from service.cards import card_problems, load_card
 from service.contacts import carry_refusals
 from service.lists import latest_list, list_report
-from service.queries import get_campaign
+from service.queries import campaign_cost, get_campaign
 
 
 def _renderer() -> CardRenderer | None:
@@ -104,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     campaign_add.add_argument("name")
     campaign_show = campaign.add_parser("show")
     campaign_show.add_argument("campaign_id", type=UUID)
+    campaign.add_parser("cost").add_argument("campaign_id", type=UUID)
     card = campaign.add_parser("card").add_subparsers(dest="card_verb", required=True)
     for card_verb in ("check", "load"):
         card_parser = card.add_parser(card_verb)
@@ -136,6 +137,14 @@ def main(argv: list[str] | None = None) -> int:
         print(create_business(args.name, args.phone, args.web, args.licence, args.town))
     elif args.verb == "add":
         print(create_campaign(args.business_id, args.name))
+    elif args.verb == "cost":
+        cost = campaign_cost(args.campaign_id)
+        if not cost:
+            print("the guide has cost nothing on this campaign yet")
+        for model, usage in cost.items():
+            print(f"{model}: {usage.input_tokens:,} in, {usage.output_tokens:,} out, "
+                  f"{usage.cache_read_tokens:,} read from cache, "
+                  f"{usage.cache_write_tokens:,} written to cache (tokens)")
     elif args.verb == "card" and args.card_verb == "load":
         print(load_card(args.campaign_id, args.card_name, renderer=_renderer()))
     elif args.verb == "card":

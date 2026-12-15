@@ -14,7 +14,7 @@ from uuid import UUID
 
 from domain.enums import EventSource
 from domain.errors import ValidationError
-from domain.types import Event, TextDelta, ToolCall, ToolSpec, Turn, TurnEnd
+from domain.types import Event, TextDelta, ToolCall, ToolSpec, Turn, TurnEnd, Usage
 from config.params import piece_cost_cents
 from seams.address_verifier import AddressVerificationError, VerificationResult
 from seams.card_renderer import RenderResult
@@ -84,12 +84,15 @@ class FakeReply:
     text: str
     calls: list[ToolCall] = field(default_factory=list)
     fails: Exception | None = None
+    usage: Usage = Usage()
 
 
 class FakeModel:
     """Follows a script: one FakeReply per call to run_turn, in order. Records what it
     was sent. Fails loudly when the script runs out, so a test that makes one more
     model call than it meant to cannot pass by accident."""
+
+    name = "fake-model"
 
     def __init__(self, script: list[FakeReply]) -> None:
         self.script = list(script)
@@ -115,6 +118,7 @@ class FakeModel:
                     for call in reply.calls
                 ),
             ],
+            usage=reply.usage,
         )
 
 

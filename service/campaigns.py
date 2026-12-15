@@ -30,7 +30,7 @@ from config.params import CYCLE_FINAL_READ_WEEKS, CYCLE_GAP_WEEKS, CYCLE_MAILING
 from db.session import transaction
 from domain.errors import ValidationError
 from domain.phone import to_e164
-from domain.types import Message, ToolResult, Turn
+from domain.types import Message, ToolResult, Turn, Usage
 from service.waves import approve_wave, resolve_audience
 
 STATE_FILE = "current-state.md"
@@ -45,6 +45,7 @@ _BUSINESS_COLUMNS = {
     "town": "town",
 }
 _RESPONSE_MODES = ("page", "call", "both")
+_LOG_ACTORS = ("guide", "owner", "system")
 _RESERVED_PAGE_NAMES = frozenset({"app", "www", "api", "admin", "mail"})
 _ROLES = ("owner", "guide", "tool")
 
@@ -477,6 +478,22 @@ def approve_mailing(
                 raise ValidationError("no_mailing", f"the campaign has no mailing {wave_id}")
             _require_ready(cur, campaign_id)
     approve_wave(wave_id, approved_by, state_hash)
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select approved_audience_count, approved_price_cents from waves where id = %s",
+                (wave_id,),
+            )
+            row = cur.fetchone()
+            assert row is not None
+            log_action(
+                campaign_id, "owner", "mailing_approved",
+                {
+                    "wave_id": str(wave_id), "fingerprint": state_hash, "count": row[0],
+                    "price_cents": row[1], "total_cents": row[0] * row[1],
+                },
+                actor_email=approved_by, cur=cur,
+            )
     activate_campaign(campaign_id)
 
 
@@ -520,6 +537,35 @@ def append_lesson(business_id: UUID, line: str) -> None:
 
 
 
+def log_action(
+    campaign_id: UUID,
+    actor: str,
+    action: str,
+    detail: dict[str, Any] | None = None,
+    actor_email: str | None = None,
+    cur: Any = None,
+) -> None:
+    """The one writer of a campaign's record. Rows are only ever added. Pass `cur` to
+    write in the caller's transaction, so the row exists exactly when the act does."""
+    if actor not in _LOG_ACTORS:
+        raise ValidationError("bad_actor", f"{actor!r} is not one of {', '.join(_LOG_ACTORS)}")
+
+    def write(cursor: Any) -> None:
+        _require_campaign(cursor, campaign_id)
+        cursor.execute(
+            "insert into campaign_log (campaign_id, actor, actor_email, action, detail) "
+            "values (%s, %s, %s, %s, %s)",
+            (campaign_id, actor, actor_email, action, Json(detail or {})),
+        )
+
+    if cur is not None:
+        write(cur)
+        return
+    with transaction() as conn:
+        with conn.cursor() as own:
+            write(own)
+
+
 def _require_campaign(cur, campaign_id: UUID) -> None:
     cur.execute("select 1 from campaigns where id = %s", (campaign_id,))
     if cur.fetchone() is None:
@@ -549,21 +595,31 @@ def append_message(
     text: str = "",
     blocks: list[dict[str, Any]] | None = None,
     pane: dict[str, Any] | None = None,
+    usage: Usage | None = None,
+    model: str | None = None,
 ) -> int:
     """`text` is what the owner saw. `blocks` is what the model needs to continue: the
-    provider's content for a guide message, our own results for a tool message."""
+    provider's content for a guide message, our own results for a tool message.
+    `usage` and `model` are what a guide message cost, in tokens."""
     if role not in _ROLES:
         raise ValidationError("bad_role", f"{role!r} is not one of {', '.join(_ROLES)}")
     with transaction() as conn:
         with conn.cursor() as cur:
             _require_campaign(cur, campaign_id)
             cur.execute(
-                "insert into campaign_messages (campaign_id, sitting, role, text, blocks, pane) "
-                "values (%s, %s, %s, %s, %s, %s) returning id",
+                "insert into campaign_messages (campaign_id, sitting, role, text, blocks, pane, "
+                "input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, model) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
                 (
                     campaign_id, sitting, role, text,
                     None if blocks is None else Json(blocks),
                     None if pane is None else Json(pane),
+                    *(
+                        (None, None, None, None) if usage is None
+                        else (usage.input_tokens, usage.output_tokens,
+                              usage.cache_read_tokens, usage.cache_write_tokens)
+                    ),
+                    model,
                 ),
             )
             row = cur.fetchone()
@@ -608,6 +664,22 @@ def conversation(campaign_id: UUID) -> list[Message]:
                 Message(id=r[0], sitting=r[1], role=r[2], text=r[3], pane=r[4], created_at=r[5])
                 for r in cur.fetchall()
             ]
+
+
+def add_usage(message_id: int, usage: Usage) -> None:
+    """Add to what a guide message cost: the designer's and the page builder's tokens
+    belong to the reply that called them."""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "update campaign_messages set "
+                "input_tokens = coalesce(input_tokens, 0) + %s, "
+                "output_tokens = coalesce(output_tokens, 0) + %s, "
+                "cache_read_tokens = coalesce(cache_read_tokens, 0) + %s, "
+                "cache_write_tokens = coalesce(cache_write_tokens, 0) + %s where id = %s",
+                (usage.input_tokens, usage.output_tokens, usage.cache_read_tokens,
+                 usage.cache_write_tokens, message_id),
+            )
 
 
 def set_tool_results(
@@ -709,6 +781,11 @@ def record_fit_check(
             )
             if cur.rowcount == 0:
                 raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+            if warning:
+                log_action(
+                    campaign_id, "owner", "fit_warning_passed",
+                    {"warning": warning, "worth_cents": worth_cents}, cur=cur,
+                )
 
 
 def start_campaign(business_name: str, campaign_name: str) -> UUID:

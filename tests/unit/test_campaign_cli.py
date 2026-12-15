@@ -218,3 +218,16 @@ def test_refusals_cannot_be_carried_from_the_database_itself(monkeypatch):
     for name in ("this_one", "x; drop", "../y"):
         with pytest.raises(SystemExit):
             campaign_cli.main(["refusals", "carry", "--from", name, "--business", str(UUID(int=7))])
+
+
+def test_campaign_cost_prints_the_tokens_by_model(monkeypatch, capsys):
+    from uuid import uuid4
+
+    from domain.types import Usage
+    from jobs import campaign_cli
+
+    monkeypatch.setattr(
+        campaign_cli, "campaign_cost", lambda campaign_id: {"the-model": Usage(1200, 30, 5, 6)}
+    )
+    assert campaign_cli.main(["campaign", "cost", str(uuid4())]) == 0
+    assert "the-model: 1,200 in, 30 out" in capsys.readouterr().out

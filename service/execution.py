@@ -25,7 +25,7 @@ from domain.errors import ValidationError
 from domain.types import ContactFlags, ExecutionReport, RecomputeReport
 from seams.print_api import PrintApi, Recipient
 from service.ingestion import EVENT_COLS, append_event, event_from_row
-from service.waves import resolve_audience, wave_business
+from service.waves import approved_audience, resolve_audience, wave_business
 
 # Fraction the drop-time audience may differ from the approved size before
 # execute_wave halts for re-review (Phase 3 decision: 10%).
@@ -114,8 +114,11 @@ def _assign_variant(contact_id: UUID, variant_split: dict[str, Any]) -> str:
 
 
 def execute_wave(wave_id: UUID, print_api: PrintApi) -> ExecutionReport:
-    """The drop verb (jobs-only). Re-resolves the audience, halts on drift beyond
-    tolerance vs. the approved size, then creates one piece per contact and submits it.
+    """The drop verb (jobs-only). A mailing whose approved audience was kept sends
+    those contacts, less anyone who may no longer be mailed, plus the business's own
+    addresses, and nobody else. A wave that kept none re-resolves the audience and halts
+    on drift beyond tolerance vs. the approved size. One piece per contact is created
+    and submitted.
     Resumable and idempotent on `mailer_code`: the code is deterministic per
     (wave, contact) and uniquely indexed, so a killed drop re-runs until clean. It
     replaced `unique (contact_id, wave_id)` as the idempotency key when contacts became
@@ -137,11 +140,16 @@ def execute_wave(wave_id: UUID, print_api: PrintApi) -> ExecutionReport:
             if status not in ("approved", "executing"):
                 raise ValidationError("not_executable", f"wave is {status}, not approved")
 
-            audience = resolve_audience(
-                cur, audience_rule, wave_business(cur, campaign_id)
-            ).ids
+            business_id = wave_business(cur, campaign_id)
+            kept = approved_audience(cur, wave_id, business_id)
+            left: dict[str, int] = {}
+            seeds_added = 0
+            if kept is not None:
+                audience, left, seeds_added = kept
+            else:
+                audience = resolve_audience(cur, audience_rule, business_id).ids
 
-            if approved_count:
+            if approved_count and kept is None:
                 drift = abs(len(audience) - approved_count) / approved_count
                 if drift > DRIFT_TOLERANCE:
                     return ExecutionReport(
@@ -238,4 +246,6 @@ def execute_wave(wave_id: UUID, print_api: PrintApi) -> ExecutionReport:
         pieces_submitted=submitted,
         approved_count=approved_count,
         resolved_count=len(audience),
+        left=left,
+        seeds_added=seeds_added,
     )

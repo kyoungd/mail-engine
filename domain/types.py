@@ -407,6 +407,10 @@ class Nudge:
 
 @dataclass(frozen=True, kw_only=True)
 class ExecutionReport:
+    """`left` and `seeds_added` are filled for a mailing whose approved audience was
+    kept: how many approved contacts were not sent, by reason, and how many of the
+    business's own addresses were added since the approval."""
+
     wave_id: UUID
     halted: bool
     reason: str | None
@@ -414,6 +418,20 @@ class ExecutionReport:
     pieces_submitted: int
     approved_count: int | None
     resolved_count: int
+    left: dict[str, int] = field(default_factory=dict)
+    seeds_added: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class LogEntry:
+    """One row of a campaign's record."""
+
+    id: int
+    at: datetime
+    actor: str
+    actor_email: str | None
+    action: str
+    detail: dict[str, Any]
 
 
 @dataclass(frozen=True, kw_only=True)

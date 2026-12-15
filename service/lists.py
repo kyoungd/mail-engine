@@ -28,6 +28,7 @@ from domain.types import ListReport
 from intake import overture
 from intake.fbn_ca import CANONICAL_FIELDS
 from seams.directory import Directory, ListCriteria, read_places
+from service.campaigns import log_action
 from service.contacts import load_list
 from service.waves import _audience_where, list_business, resolve_audience
 
@@ -312,7 +313,7 @@ def address_check_cost(list_id: UUID) -> int:
 
 
 def approve_address_check(
-    campaign_id: UUID, list_id: UUID, shown_count: int
+    campaign_id: UUID, list_id: UUID, shown_count: int, approved_by: str | None = None
 ) -> tuple[list[UUID], int]:
     """The contacts to check and the cost, for the count the owner was shown. Refused
     when the count has changed since: the owner approves what they saw. An earlier
@@ -332,15 +333,24 @@ def approve_address_check(
     with transaction() as conn:
         with conn.cursor() as cur:
             cur.execute("update lists set check_declined_at = null where id = %s", (list_id,))
+            log_action(
+                campaign_id, "owner", "address_check_approved",
+                {"list_id": str(list_id), "count": len(unchecked), "cost_cents": cost},
+                actor_email=approved_by, cur=cur,
+            )
     return unchecked, cost
 
 
-def decline_check(campaign_id: UUID, list_id: UUID) -> None:
+def decline_check(campaign_id: UUID, list_id: UUID, declined_by: str | None = None) -> None:
     with transaction() as conn:
         with conn.cursor() as cur:
             _campaign_list(cur, campaign_id, list_id)
             cur.execute(
                 "update lists set check_declined_at = now() where id = %s", (list_id,)
+            )
+            log_action(
+                campaign_id, "owner", "address_check_declined", {"list_id": str(list_id)},
+                actor_email=declined_by, cur=cur,
             )
 
 
