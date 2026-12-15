@@ -62,8 +62,8 @@ guide-check: ## The guide vs the real model (spends a little; skips if unconfigu
 		       READONLY_DATABASE_URL="$${READONLY_DATABASE_URL%/*}/mailengine_test" && \
 		STRICT=$(STRICT) uv run pytest -m model tests/model -v -rs
 
-seed-contacts: ## Upsert founder seed addresses from config/seeds.json (idempotent)
-	@set -a && . ./.env && set +a && $(DBSWITCH)uv run python -m jobs.seed_cli
+seed-contacts: ## Upsert seed addresses from config/seeds.json (idempotent); BUSINESS=<id> for one business's own
+	@set -a && . ./.env && set +a && $(DBSWITCH)uv run python -m jobs.seed_cli $(if $(BUSINESS),--business $(BUSINESS),)
 
 lint: ## Lint (ruff) and type-check (pyright)
 	uv run ruff check .

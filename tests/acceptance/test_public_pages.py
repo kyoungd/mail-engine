@@ -116,9 +116,7 @@ def test_no_code_shows_the_current_page_with_no_form_and_records_nothing(
 
 
 def test_another_business_s_code_is_treated_as_no_code(mailed, campaigns_root, owner_conn):
-    other = mail_a_campaign(
-        campaigns_root, owner_conn, page_name="bolt", contact_ids=mailed.contact_ids,
-    )
+    other = mail_a_campaign(campaigns_root, owner_conn, page_name="bolt")
     response = client.get(f"/{other.codes[0]}", headers=HOST)
     assert "<form" not in response.text
     assert client.post(f"/{other.codes[0]}/stop", headers=HOST).status_code == 200

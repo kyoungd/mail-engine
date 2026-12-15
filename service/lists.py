@@ -12,6 +12,7 @@ the database, through the one audience resolution every mailing uses.
 
 import csv
 import os
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -28,33 +29,40 @@ from intake import overture
 from intake.fbn_ca import CANONICAL_FIELDS
 from seams.directory import Directory, ListCriteria, read_places
 from service.contacts import load_list
-from service.waves import _audience_where, resolve_audience
+from service.waves import _audience_where, list_business, resolve_audience
 
 _ADAPTERS = {"overture": overture.convert}
 _CHECKED_TABLES = ("intake_cslb_ca", "intake_fbn_ca", "intake_overture")
 
 
-def record_fetch(source: str, release: str, criteria: dict[str, Any], rows: int, path: str) -> UUID:
+def record_fetch(
+    source: str, release: str, criteria: dict[str, Any], rows: int, path: str,
+    business_id: UUID | None = None,
+) -> UUID:
     with transaction() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "insert into list_fetches (source, release, criteria, rows, path) "
-                "values (%s, %s, %s, %s, %s) returning id",
-                (source, release, Jsonb(criteria), rows, path),
+                "insert into list_fetches (source, release, criteria, rows, path, business_id) "
+                "values (%s, %s, %s, %s, %s, %s) returning id",
+                (source, release, Jsonb(criteria), rows, path, business_id),
             )
             row = cur.fetchone()
             assert row is not None
             return row[0]
 
 
-def find_fetch(source: str, release: str, criteria: dict[str, Any]) -> UUID | None:
-    """An earlier fetch of the same release for exactly these criteria."""
+def find_fetch(
+    source: str, release: str, criteria: dict[str, Any], business_id: UUID | None = None
+) -> UUID | None:
+    """An earlier fetch of the same release for exactly these criteria, made for the
+    same business. One business's fetch is never found for another (PRD SR-1)."""
     with readonly_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "select id from list_fetches where source = %s and release = %s "
-                "and criteria = %s order by fetched_at limit 1",
-                (source, release, Jsonb(criteria)),
+                "and criteria = %s and business_id is not distinct from %s "
+                "order by fetched_at limit 1",
+                (source, release, Jsonb(criteria), business_id),
             )
             row = cur.fetchone()
             return row[0] if row else None
@@ -65,7 +73,10 @@ def build_list(campaign_id: UUID, fetch_id: UUID, exclude_phones: tuple[str, ...
 
     The members are found by the list keys this fetch sent, which also finds a
     business loaded by an earlier fetch. A business already held under the same phone
-    is attached by the loader, never duplicated."""
+    is attached by the loader, never duplicated.
+
+    Everything is the campaign's business's own (PRD SR-1): the fetch must be that
+    business's, and the load and the members are looked for within it."""
     with readonly_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("select business_id from campaigns where id = %s", (campaign_id,))
@@ -73,13 +84,19 @@ def build_list(campaign_id: UUID, fetch_id: UUID, exclude_phones: tuple[str, ...
             if campaign is None:
                 raise ValidationError("no_campaign", f"no campaign {campaign_id}")
             cur.execute(
-                "select source, release, criteria, path from list_fetches where id = %s",
+                "select source, release, criteria, path, business_id "
+                "from list_fetches where id = %s",
                 (fetch_id,),
             )
             fetch = cur.fetchone()
             if fetch is None:
                 raise ValidationError("no_fetch", f"no fetch {fetch_id}")
-    source, release, criteria, path = fetch
+    source, release, criteria, path, fetched_for = fetch
+    business_id = campaign[0]
+    if fetched_for != business_id:
+        raise ValidationError(
+            "not_your_fetch", f"fetch {fetch_id} was not made for this campaign's business"
+        )
 
     places = read_places(path)
     accepted, set_aside = _ADAPTERS[source](
@@ -100,7 +117,7 @@ def build_list(campaign_id: UUID, fetch_id: UUID, exclude_phones: tuple[str, ...
         writer = csv.DictWriter(handle, fieldnames=CANONICAL_FIELDS)
         writer.writeheader()
         writer.writerows(accepted)
-    load_list(canonical, f"{source}-{release}")
+    load_list(canonical, f"{source}-{release}", business_id=business_id)
 
     by_key = {f"{overture.LIST_KEY_PREFIX}{place.source_id}": place for place in places}
     keys = [row["list_key"] for row in accepted]
@@ -121,14 +138,15 @@ def build_list(campaign_id: UUID, fetch_id: UUID, exclude_phones: tuple[str, ...
                 cur.execute(
                     "update intake_overture set overture_id = %s, category = %s, "
                     "confidence = %s, source_licence = %s "
-                    "where list_key = %s and overture_id is null",
+                    "where list_key = %s and overture_id is null and business_id = %s",
                     (place.source_id, place.category, place.confidence,
-                     place.source_licence, key),
+                     place.source_licence, key, business_id),
                 )
             cur.execute(
                 "select i.list_key, i.contact_id, c.phone_e164 from intake_overture i "
-                "join contacts c on c.id = i.contact_id where i.list_key = any(%s)",
-                (keys,),
+                "join contacts c on c.id = i.contact_id "
+                "where i.list_key = any(%s) and i.business_id = %s",
+                (keys, business_id),
             )
             held = {key: (contact_id, phone) for key, contact_id, phone in cur.fetchall()}
             members: list[UUID] = []
@@ -143,7 +161,7 @@ def build_list(campaign_id: UUID, fetch_id: UUID, exclude_phones: tuple[str, ...
             cur.execute(
                 "insert into lists (business_id, campaign_id, fetch_id, criteria, counts) "
                 "values (%s, %s, %s, %s, %s) returning id",
-                (campaign[0], campaign_id, fetch_id, Jsonb(criteria), Jsonb(counts)),
+                (business_id, campaign_id, fetch_id, Jsonb(criteria), Jsonb(counts)),
             )
             row = cur.fetchone()
             assert row is not None
@@ -206,6 +224,18 @@ def list_report(list_id: UUID) -> ListReport:
     )
 
 
+def _business_of_campaign(campaign_id: UUID) -> tuple[UUID, str]:
+    """The campaign's business and that business's folder name, which is the first part
+    of the campaign's own folder."""
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("select business_id, folder from campaigns where id = %s", (campaign_id,))
+            row = cur.fetchone()
+    if row is None:
+        raise ValidationError("no_campaign", f"no campaign {campaign_id}")
+    return row[0], Path(row[1]).parts[0]
+
+
 def fetch_and_build(
     campaign_id: UUID,
     directory: Directory,
@@ -214,14 +244,17 @@ def fetch_and_build(
     exclude_phones: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """The work of a list job: recall an earlier fetch or make one, then build the
-    campaign's list from it."""
+    campaign's list from it. A fetch is recalled only for the campaign's own business,
+    and its files are written under that business's folder in `dest_dir`."""
+    business_id, folder = _business_of_campaign(campaign_id)
     release = directory.release()
-    fetch_id = find_fetch(directory.name, release, criteria.as_dict())
+    fetch_id = find_fetch(directory.name, release, criteria.as_dict(), business_id)
     reused = fetch_id is not None
     if fetch_id is None:
-        fetched = directory.fetch(criteria, dest_dir)
+        fetched = directory.fetch(criteria, str(Path(dest_dir) / folder))
         fetch_id = record_fetch(
-            directory.name, fetched.release, criteria.as_dict(), fetched.rows, fetched.path
+            directory.name, fetched.release, criteria.as_dict(), fetched.rows, fetched.path,
+            business_id,
         )
     list_id = build_list(campaign_id, fetch_id, exclude_phones)
     report = list_report(list_id)
@@ -244,7 +277,10 @@ def _campaign_list(cur, campaign_id: UUID, list_id: UUID) -> None:
 def unchecked_members(list_id: UUID) -> list[UUID]:
     """The list's contacts a mailing would reach whose address the post office has not
     been asked about. Only these are paid for: the free filters run first."""
-    where, params = _audience_where({"list": str(list_id)})
+    with readonly_connection() as conn:
+        with conn.cursor() as cur:
+            business_id = list_business(cur, list_id)
+    where, params = _audience_where({"list": str(list_id)}, business_id)
     unverified = sql.SQL(" or ").join(
         sql.SQL(
             "exists (select 1 from {t} i where i.contact_id = c.id and i.is_primary "

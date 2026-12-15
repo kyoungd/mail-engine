@@ -25,7 +25,7 @@ from domain.errors import ValidationError
 from domain.types import ContactFlags, ExecutionReport, RecomputeReport
 from seams.print_api import PrintApi, Recipient
 from service.ingestion import EVENT_COLS, append_event, event_from_row
-from service.waves import resolve_audience
+from service.waves import resolve_audience, wave_business
 
 # Fraction the drop-time audience may differ from the approved size before
 # execute_wave halts for re-review (Phase 3 decision: 10%).
@@ -126,18 +126,20 @@ def execute_wave(wave_id: UUID, print_api: PrintApi) -> ExecutionReport:
     with transaction() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "select status, audience_rule, variant_split, approved_audience_count "
-                "from waves where id = %s",
+                "select status, audience_rule, variant_split, approved_audience_count, "
+                "campaign_id from waves where id = %s",
                 (wave_id,),
             )
             row = cur.fetchone()
             if row is None:
                 raise ValidationError("no_wave", f"no wave {wave_id}")
-            status, audience_rule, variant_split, approved_count = row
+            status, audience_rule, variant_split, approved_count, campaign_id = row
             if status not in ("approved", "executing"):
                 raise ValidationError("not_executable", f"wave is {status}, not approved")
 
-            audience = resolve_audience(cur, audience_rule).ids
+            audience = resolve_audience(
+                cur, audience_rule, wave_business(cur, campaign_id)
+            ).ids
 
             if approved_count:
                 drift = abs(len(audience) - approved_count) / approved_count

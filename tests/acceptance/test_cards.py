@@ -300,8 +300,10 @@ def test_a_load_after_approval_is_refused_and_changes_nothing(clean_db, campaign
     _write_card(campaigns_root, campaign_id)
     variant_id = load_card(campaign_id, "headline-led")
     with owner_conn.cursor() as cur:
+        cur.execute("select business_id from campaigns where id = %s", (campaign_id,))
+        (business_id,) = cur.fetchone()
         for _ in range(3):
-            new_contact(cur, trade="plumber", segment="plumber-CA")
+            new_contact(cur, trade="plumber", segment="plumber-CA", business_id=business_id)
     owner_conn.commit()
     wave_id = draft_wave(
         "spring-1", 1, {"trade": ["plumber"]}, {str(variant_id): 1.0},

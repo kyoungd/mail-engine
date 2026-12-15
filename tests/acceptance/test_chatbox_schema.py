@@ -33,7 +33,7 @@ def test_intake_overture_has_the_shared_intake_shape_and_the_directory_columns(o
     shared = columns("intake_cslb_ca")
     assert columns("intake_fbn_ca") == shared
     assert columns("intake_overture") == shared | {
-        "overture_id", "category", "confidence", "source_licence",
+        "overture_id", "category", "confidence", "source_licence", "business_id",
     }
 
 

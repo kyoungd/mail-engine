@@ -226,10 +226,6 @@ def test_an_owner_s_first_campaign_from_signing_in_to_the_first_mailing_sent(
     stage, case, campaigns_root, owner_conn
 ):
     add_user(OWNER)
-    ensure_seed_contacts([{
-        "name": "Dana Smith (own address)", "line1": "1 Harbor Blvd", "city": "Ventura",
-        "state": "CA", "zip": "93001",
-    }])
     journey = Journey(stage.model)
     client = journey.client
 
@@ -263,6 +259,11 @@ def test_an_owner_s_first_campaign_from_signing_in_to_the_first_mailing_sent(
     assert (business.phone_e164, business.licence, business.town) == (
         "+18055550142", "CSLB 987654", "Ventura",
     )
+    # Her own address, so a card of every mailing comes to her: it is this business's own.
+    ensure_seed_contacts([{
+        "name": "Dana Smith (own address)", "line1": "1 Harbor Blvd", "city": "Ventura",
+        "state": "CA", "zip": "93001",
+    }], campaign.business_id)
 
     # 5. The fit check's arithmetic comes from the tool: $400 buys about 460 cards.
     journey.say(

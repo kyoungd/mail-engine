@@ -254,7 +254,7 @@ def test_the_page_name_and_the_phone_are_frozen_by_an_approved_mailing(ready):
 def test_the_owner_s_own_card_rides_every_mailing_outside_the_count_and_the_size(
     ready, owner_conn
 ):
-    seed = seed_contact(owner_conn)
+    seed = seed_contact(owner_conn, ready.business_id)
     waves = plan_cycle(ready.campaign_id, ready.list_id, CARD, day(10), 4)
     assert list_report(ready.list_id).ready == 4
     for wave in waves:

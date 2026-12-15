@@ -78,9 +78,11 @@ def main(argv: list[str] | None = None) -> int:
             "  python -m jobs.campaign_cli campaign card check <campaign-id> <card-name>\n"
             "  python -m jobs.campaign_cli campaign card load <campaign-id> <card-name>\n"
             "  python -m jobs.campaign_cli campaign list show <campaign-id>\n"
-            "  python -m jobs.campaign_cli refusals carry --from mailengine_dev --dry-run\n\n"
+            "  python -m jobs.campaign_cli refusals carry --from mailengine_dev "
+            "--business <business-id> --dry-run\n\n"
             "`refusals carry` reads another database's do-not-contact records, read-only, "
-            "and writes a tombstone here for each one that has none.\n"
+            "and writes a tombstone here, for the business they were made to, for each one "
+            "that has none.\n"
             "A card is the folder cards/<card-name>/ in the campaign's folder. `check` exits "
             "1 when the card is refused."
         ),
@@ -114,6 +116,10 @@ def main(argv: list[str] | None = None) -> int:
     refusals = nouns.add_parser("refusals").add_subparsers(dest="verb", required=True)
     carry = refusals.add_parser("carry")
     carry.add_argument("--from", dest="source", required=True, help="the database to read")
+    carry.add_argument(
+        "--business", type=UUID, required=True,
+        help="the business the refusals were made to; they mark only its contacts",
+    )
     carry.add_argument("--dry-run", action="store_true", help="count, and write nothing")
 
     args = parser.parse_args(argv)
@@ -123,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"read from {args.source}: {len(tombstones)} tombstones, "
               f"{len(marked)} contacts marked do not mail")
         if not args.dry_run:
-            print(f"tombstones written here: {carry_refusals([*tombstones, *marked])}")
+            print(f"tombstones written here: {carry_refusals([*tombstones, *marked], args.business)}")
     elif args.verb == "list":
         return _show_list(args.campaign_id)
     elif args.noun == "business":

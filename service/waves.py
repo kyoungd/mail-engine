@@ -62,11 +62,17 @@ def validate_audience_rule(rule: dict[str, Any]) -> None:
             raise ValidationError("bad_limit", f"limit must be a positive integer, got {limit!r}")
 
 
-def _audience_where(rule: dict[str, Any]) -> tuple[sql.Composed, list[Any]]:
+def _audience_where(
+    rule: dict[str, Any], business_id: UUID | None = None
+) -> tuple[sql.Composed, list[Any]]:
     """Build the WHERE that selects the audience. The always-on clauses enforce the
-    do_not_mail / suppressed exclusion; the rest are opt-in filters."""
+    do_not_mail / suppressed exclusion and keep the audience inside one business; the
+    rest are opt-in filters."""
     validate_audience_rule(rule)
     clauses: list[sql.Composable] = [
+        # PRD SR-1: an audience is one business's contacts, or (with no business) the
+        # older engine's. No rule can reach across.
+        sql.SQL("c.business_id is not distinct from %s"),
         sql.SQL("c.do_not_mail = false"),
         # Derived mail gate (S-6 row 5): two returned pieces mean the address failed.
         sql.SQL("c.address_undeliverable = false"),
@@ -79,7 +85,7 @@ def _audience_where(rule: dict[str, Any]) -> tuple[sql.Composed, list[Any]]:
         # counting a seed twice (FR-4).
         sql.SQL("c.is_seed = false"),
     ]
-    params: list[Any] = []
+    params: list[Any] = [business_id]
     if "segment" in rule:
         clauses.append(sql.SQL("c.segment = any(%s)"))
         params.append(list(rule["segment"]))
@@ -208,7 +214,29 @@ def _primary_rows(cur, ids: list[UUID]) -> dict[UUID, tuple[str | None, str | No
     return {cid: (verdict, dp) for cid, verdict, dp in cur.fetchall()}
 
 
-def resolve_audience(cur, rule: dict[str, Any]) -> ResolvedAudience:
+# resolve_audience's default: no mailing is in hand, so the business is the one that
+# owns the list the rule names (none, for a rule that names no list).
+_THE_LIST_S_OWN: Any = object()
+
+
+def wave_business(cur, campaign_id: UUID | None) -> UUID | None:
+    """The business a mailing belongs to, through its campaign; none without one."""
+    if campaign_id is None:
+        return None
+    cur.execute("select business_id from campaigns where id = %s", (campaign_id,))
+    row = cur.fetchone()
+    return row[0] if row else None
+
+
+def list_business(cur, list_id: Any) -> UUID | None:
+    cur.execute("select business_id from lists where id = %s::uuid", (str(list_id),))
+    row = cur.fetchone()
+    return row[0] if row else None
+
+
+def resolve_audience(
+    cur, rule: dict[str, Any], business_id: UUID | None = _THE_LIST_S_OWN
+) -> ResolvedAudience:
     """Resolve the rule to a deterministic, ordered list of contact ids, then apply the
     two address trims. Shared by preview, approval and execution so the three can never
     diverge over unchanged state. A `limit` takes a deterministic pseudo-random sample
@@ -221,8 +249,15 @@ def resolve_audience(cur, rule: dict[str, Any]) -> ResolvedAudience:
     from winning the keeper pick and silently taking a deliverable duplicate down with
     it. Deliverable mail is never lost to an undeliverable twin.
 
-    Both trims are counted and returned, never silently applied."""
-    where, params = _audience_where(rule)
+    Both trims are counted and returned, never silently applied.
+
+    `business_id` is the mailing's business (PRD SR-1): preview, approval and execution
+    pass their mailing's, and none for a mailing with no campaign. Only its contacts and
+    its seeds are selected."""
+    validate_audience_rule(rule)
+    if business_id is _THE_LIST_S_OWN:
+        business_id = list_business(cur, rule["list"]) if "list" in rule else None
+    where, params = _audience_where(rule, business_id)
     if "limit" in rule:
         cur.execute(
             sql.SQL(
@@ -269,7 +304,11 @@ def resolve_audience(cur, rule: dict[str, Any]) -> ResolvedAudience:
     # limit caps the purchased list, not the founder's own sample pieces. They are exempt
     # from both trims too — they carry no intake rows, and a founder sample is not
     # competing for a mailbox with the list.
-    cur.execute("select id from contacts where is_seed order by id")
+    cur.execute(
+        "select id from contacts where is_seed and business_id is not distinct from %s "
+        "order by id",
+        (business_id,),
+    )
     audience.extend(r[0] for r in cur.fetchall())
     return ResolvedAudience(
         ids=audience,
@@ -435,14 +474,17 @@ def preview_audience(wave_id: UUID) -> AudiencePreview:
     and a sample of 10. This is what the approval screen renders."""
     with readonly_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("select audience_rule, variant_split from waves where id = %s", (wave_id,))
+            cur.execute(
+                "select audience_rule, variant_split, campaign_id from waves where id = %s",
+                (wave_id,),
+            )
             row = cur.fetchone()
             if row is None:
                 raise ValidationError("no_wave", f"no wave {wave_id}")
-            audience_rule, variant_split = row
+            audience_rule, variant_split, campaign_id = row
             # Resolve through the SAME path approval and execution use — never a
             # parallel query, or preview could diverge from what fires (e.g. `limit`).
-            resolved = resolve_audience(cur, audience_rule)
+            resolved = resolve_audience(cur, audience_rule, wave_business(cur, campaign_id))
             audience = resolved.ids
             checksums = _creative_checksums(cur, variant_split)
             rows = []
@@ -497,14 +539,14 @@ def approve_wave(wave_id: UUID, approved_by: str, state_hash: str | None = None)
     with transaction() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "select status, variant_split, scheduled_for, audience_rule "
+                "select status, variant_split, scheduled_for, audience_rule, campaign_id "
                 "from waves where id = %s",
                 (wave_id,),
             )
             row = cur.fetchone()
             if row is None:
                 raise ValidationError("no_wave", f"no wave {wave_id}")
-            status, variant_split, scheduled_for, audience_rule = row
+            status, variant_split, scheduled_for, audience_rule, campaign_id = row
 
             if status != "draft":
                 raise ValidationError("not_draft", f"wave is {status}, not draft")
@@ -524,7 +566,9 @@ def approve_wave(wave_id: UUID, approved_by: str, state_hash: str | None = None)
             if scheduled_for is None or scheduled_for <= datetime.now(UTC).date():
                 raise ValidationError("not_future", "scheduled_for must be a future date")
 
-            audience = resolve_audience(cur, audience_rule).ids
+            audience = resolve_audience(
+                cur, audience_rule, wave_business(cur, campaign_id)
+            ).ids
             if not audience:
                 raise ValidationError("empty_audience", "audience resolves to zero contacts")
 

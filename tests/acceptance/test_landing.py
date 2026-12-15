@@ -178,7 +178,7 @@ def test_a_stop_marks_the_business_do_not_mail_and_leaves_it_out_of_the_next_aud
         "select payload->>'reason' from events where type = 'contact.suppressed'",
     ) == [(STOP_REASON,)]
     with owner_conn.cursor() as cur:
-        audience = resolve_audience(cur, {"trade": ["plumber"]})
+        audience = resolve_audience(cur, {"trade": ["plumber"]}, mailed.business_id)
     owner_conn.commit()
     assert audience.ids == [mailed.contact_ids[1]]
 

@@ -187,9 +187,14 @@ def test_refusals_carry_hands_both_kinds_to_the_verb(monkeypatch, capsys):
     asked = []
     monkeypatch.setattr(campaign_cli, "_read_refusals",
                         lambda database: asked.append(database) or (tombstones, marked))
-    monkeypatch.setattr(campaign_cli, "carry_refusals", lambda rows: asked.append(rows) or 2)
-    assert campaign_cli.main(["refusals", "carry", "--from", "some_database"]) == 0
-    assert asked == ["some_database", [*tombstones, *marked]]
+    monkeypatch.setattr(
+        campaign_cli, "carry_refusals",
+        lambda rows, business_id: asked.extend([rows, business_id]) or 2,
+    )
+    assert campaign_cli.main(
+        ["refusals", "carry", "--from", "some_database", "--business", str(UUID(int=7))]
+    ) == 0
+    assert asked == ["some_database", [*tombstones, *marked], UUID(int=7)]
     out = capsys.readouterr().out
     assert "1 tombstones, 1 contacts marked do not mail" in out
     assert "tombstones written here: 2" in out
@@ -198,11 +203,13 @@ def test_refusals_carry_hands_both_kinds_to_the_verb(monkeypatch, capsys):
 def test_refusals_carry_dry_run_writes_nothing(monkeypatch, capsys):
     monkeypatch.setattr(campaign_cli, "_read_refusals", lambda database: ([], [("p", None, "mail", "x")]))
 
-    def never(rows):
+    def never(rows, business_id):
         raise AssertionError("a dry run wrote")
 
     monkeypatch.setattr(campaign_cli, "carry_refusals", never)
-    assert campaign_cli.main(["refusals", "carry", "--from", "some_database", "--dry-run"]) == 0
+    assert campaign_cli.main(
+        ["refusals", "carry", "--from", "some_database", "--business", str(UUID(int=7)), "--dry-run"]
+    ) == 0
     assert "written" not in capsys.readouterr().out
 
 
@@ -210,4 +217,4 @@ def test_refusals_cannot_be_carried_from_the_database_itself(monkeypatch):
     monkeypatch.setenv("READONLY_DATABASE_URL", "postgresql://u:p@localhost:5433/this_one")
     for name in ("this_one", "x; drop", "../y"):
         with pytest.raises(SystemExit):
-            campaign_cli.main(["refusals", "carry", "--from", name])
+            campaign_cli.main(["refusals", "carry", "--from", name, "--business", str(UUID(int=7))])

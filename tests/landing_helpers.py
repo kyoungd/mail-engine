@@ -110,7 +110,10 @@ def mail_a_campaign(
 
     if contact_ids is None:
         with owner_conn.cursor() as cur:
-            contact_ids = [new_contact(cur), new_contact(cur)]
+            contact_ids = [
+                new_contact(cur, business_id=business_id),
+                new_contact(cur, business_id=business_id),
+            ]
         owner_conn.commit()
     wave_id = draft_wave(
         f"w-{uuid4()}", 1, {"trade": ["plumber"]}, {str(variant_id): 1.0},

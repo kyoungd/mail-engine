@@ -56,6 +56,9 @@ _SOURCE_PREFIX = (
 # read from these: a table left out means a suppressed contact from that source gets a
 # tombstone with no list key, and survives a hard delete by phone alone.
 _TOMBSTONE_TABLES = ("intake_cslb_ca", "intake_fbn_ca", "intake_overture")
+# The intake tables whose rows carry a business (PRD SR-1). A source that loads into
+# any other table is the older engine's and cannot be loaded for a business.
+_BUSINESS_TABLES = frozenset({"intake_overture"})
 
 _INTAKE_COLS = sql.SQL(", ").join(
     sql.Identifier(c)
@@ -88,7 +91,7 @@ def _trades(row: dict) -> list[str]:
     return [t for t in (part.strip() for part in raw.split("|")) if t] if raw else []
 
 
-def load_list(csv_path: str, source: str = "cslb") -> IntakeReport:
+def load_list(csv_path: str, source: str = "cslb", business_id: UUID | None = None) -> IntakeReport:
     """Bulk intake of a canonical intake CSV (the output of an intake adapter, see
     intake/), resolve-then-insert in one transaction per file (§4).
 
@@ -104,8 +107,18 @@ def load_list(csv_path: str, source: str = "cslb") -> IntakeReport:
     Resolution is per-file, not row-at-a-time, so semantics cannot depend on row order
     within the file. A phone group whose phone already has a contact ATTACHES without
     re-picking (§3: pick runs once, when the contact is created); `do_not_mail` is the
-    single contact field an attach writes, OR-merged, because suppression is absorbing."""
+    single contact field an attach writes, OR-merged, because suppression is absorbing.
+
+    With a `business_id` everything is that business's own (PRD SR-1): the rows already
+    held, the contact found by phone, the tombstones consulted, and what is created.
+    Without one the load is the older engine's, among rows with no business."""
     table, rule = resolve_source(source)  # before any row is read
+    owned = table in _BUSINESS_TABLES
+    if business_id is not None and not owned:
+        raise ValidationError(
+            "source_not_for_business",
+            f"source {source!r} loads into {table}, which holds no business's rows",
+        )
 
     loaded = deduped = invalid = suppressed = 0
     seen: set[str] = set()
@@ -113,9 +126,17 @@ def load_list(csv_path: str, source: str = "cslb") -> IntakeReport:
 
     with transaction() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                sql.SQL("select list_key from {}").format(sql.Identifier(table))
-            )
+            if owned:
+                cur.execute(
+                    sql.SQL(
+                        "select list_key from {} where business_id is not distinct from %s"
+                    ).format(sql.Identifier(table)),
+                    (business_id,),
+                )
+            else:
+                cur.execute(
+                    sql.SQL("select list_key from {}").format(sql.Identifier(table))
+                )
             existing = {r[0] for r in cur.fetchall()}
 
             with open(csv_path, newline="") as handle:
@@ -166,8 +187,9 @@ def load_list(csv_path: str, source: str = "cslb") -> IntakeReport:
             if phones or keys:
                 cur.execute(
                     "select phone_e164, list_key, channel from suppression_tombstones "
-                    "where phone_e164 = any(%s) or list_key = any(%s)",
-                    (phones, keys),
+                    "where (phone_e164 = any(%s) or list_key = any(%s)) "
+                    "and business_id is not distinct from %s",
+                    (phones, keys, business_id),
                 )
                 for t_phone, t_key, t_channel in cur.fetchall():
                     if t_phone:
@@ -184,13 +206,18 @@ def load_list(csv_path: str, source: str = "cslb") -> IntakeReport:
                     if member["list_key"]:
                         tomb_channels |= tombs_by_key.get(member["list_key"], set())
                 contact_id, primary_key = _resolve_group(
-                    cur, group, rule, source, tomb_channels
+                    cur, group, rule, source, tomb_channels, business_id
                 )
                 for member in group:
                     cur.execute(
                         sql.SQL(
                             "insert into {table} ({cols}) "
                             "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+                        ).format(table=sql.Identifier(table), cols=_INTAKE_COLS)
+                        if not owned
+                        else sql.SQL(
+                            "insert into {table} ({cols}, business_id) "
+                            "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
                         ).format(table=sql.Identifier(table), cols=_INTAKE_COLS),
                         (
                             member["list_key"],
@@ -210,6 +237,7 @@ def load_list(csv_path: str, source: str = "cslb") -> IntakeReport:
                             member["addr_zip"],
                             member["segment"],
                             member["do_not_mail"],
+                            *((business_id,) if owned else ()),
                         ),
                     )
                     loaded += 1
@@ -247,7 +275,8 @@ def _group(rows: list[dict], rule: str) -> list[list[dict]]:
 
 
 def _resolve_group(
-    cur, group: list[dict], rule: str, source: str, tomb_channels: set[str]
+    cur, group: list[dict], rule: str, source: str, tomb_channels: set[str],
+    business_id: UUID | None = None,
 ) -> tuple[UUID, str | None]:
     """Resolve one group to (contact_id, the list_key of the row to mark primary).
 
@@ -262,7 +291,9 @@ def _resolve_group(
 
     if phone:
         cur.execute(
-            "select id from contacts where phone_e164 = %s and is_seed = false", (phone,)
+            "select id from contacts where phone_e164 = %s and is_seed = false "
+            "and business_id is not distinct from %s",
+            (phone, business_id),
         )
         found = cur.fetchone()
         if found is not None:
@@ -277,8 +308,8 @@ def _resolve_group(
         "insert into contacts "
         "(business_name, contact_name, phone_e164, email, addr_line1, addr_line2, "
         "addr_city, addr_state, addr_zip, segment, source, do_not_mail, "
-        "do_not_text, do_not_call) "
-        "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id",
+        "do_not_text, do_not_call, business_id) "
+        "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id",
         (
             winner["business_name"],
             winner["contact_name"],
@@ -297,6 +328,7 @@ def _resolve_group(
             suppress_group or "mail" in tomb_channels,
             "sms" in tomb_channels,
             "voice" in tomb_channels,
+            business_id,
         ),
     )
     row = cur.fetchone()
@@ -309,27 +341,38 @@ def _seed_key(name: str) -> str:
     return f"seed-{slug}"
 
 
-def ensure_seed_contacts(seeds: list[dict]) -> SeedReport:
+def ensure_seed_contacts(seeds: list[dict], business_id: UUID | None = None) -> SeedReport:
     """Upsert founder addresses as is_seed contacts (PRD FR-4) — the seed addresses are
     config, not a management UI. Idempotent on a derived list_key (seed-<slug of name>):
     re-running this (a deploy, a cron) never duplicates a seed. Seeds carry no trade and
     segment='seed'; they ride every wave as one extra piece (resolve_audience) and are
-    excluded from all response metrics (FR-7/FR-13)."""
+    excluded from all response metrics (FR-7/FR-13).
+
+    A seed given a `business_id` is that business's own and rides only its mailings
+    (PRD SR-1); the key is unique within the business."""
+    arbiter = sql.SQL(
+        "(seed_key) where business_id is null"
+        if business_id is None
+        else "(business_id, seed_key) where business_id is not null"
+    )
     created = 0
     with transaction() as conn:
         with conn.cursor() as cur:
             for seed in seeds:
                 cur.execute(
-                    "insert into contacts (seed_key, business_name, is_seed, segment, "
-                    "addr_line1, addr_line2, addr_city, addr_state, addr_zip) "
-                    "values (%s, %s, true, 'seed', %s, %s, %s, %s, %s) "
-                    "on conflict (seed_key) do update set "
-                    "business_name = excluded.business_name, is_seed = true, "
-                    "addr_line1 = excluded.addr_line1, addr_line2 = excluded.addr_line2, "
-                    "addr_city = excluded.addr_city, addr_state = excluded.addr_state, "
-                    "addr_zip = excluded.addr_zip "
-                    "returning (xmax = 0)",  # xmax = 0 => this row was inserted, not updated
+                    sql.SQL(
+                        "insert into contacts (business_id, seed_key, business_name, is_seed, "
+                        "segment, addr_line1, addr_line2, addr_city, addr_state, addr_zip) "
+                        "values (%s, %s, %s, true, 'seed', %s, %s, %s, %s, %s) "
+                        "on conflict {arbiter} do update set "
+                        "business_name = excluded.business_name, is_seed = true, "
+                        "addr_line1 = excluded.addr_line1, addr_line2 = excluded.addr_line2, "
+                        "addr_city = excluded.addr_city, addr_state = excluded.addr_state, "
+                        "addr_zip = excluded.addr_zip "
+                        "returning (xmax = 0)"  # xmax = 0 => this row was inserted, not updated
+                    ).format(arbiter=arbiter),
                     (
+                        business_id,
                         _seed_key(seed["name"]),
                         seed["name"],
                         seed["line1"],
@@ -343,7 +386,11 @@ def ensure_seed_contacts(seeds: list[dict]) -> SeedReport:
                 assert row is not None
                 if row[0]:
                     created += 1
-            cur.execute("select count(*) from contacts where is_seed")
+            cur.execute(
+                "select count(*) from contacts where is_seed "
+                "and business_id is not distinct from %s",
+                (business_id,),
+            )
             total_row = cur.fetchone()
             assert total_row is not None
 
@@ -451,12 +498,13 @@ def suppress(contact_id: UUID, channel: str, reason: str) -> None:
     with transaction() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "select phone_e164, owner_id from contacts where id = %s", (contact_id,)
+                "select phone_e164, owner_id, business_id from contacts where id = %s",
+                (contact_id,),
             )
             row = cur.fetchone()
             if row is None:
                 raise ValidationError("no_contact", f"no contact {contact_id}")
-            phone, owner_id = row
+            phone, owner_id, business_id = row
             list_key = _primary_list_key(cur, contact_id)
 
             columns = _CHANNEL_COLUMNS[channel]
@@ -484,8 +532,9 @@ def suppress(contact_id: UUID, channel: str, reason: str) -> None:
             for stone in _TOMBSTONE_CHANNELS[channel]:
                 cur.execute(
                     "insert into suppression_tombstones "
-                    "(phone_e164, list_key, channel, reason) values (%s, %s, %s, %s)",
-                    (phone, list_key, stone, reason),
+                    "(phone_e164, list_key, channel, reason, business_id) "
+                    "values (%s, %s, %s, %s, %s)",
+                    (phone, list_key, stone, reason, business_id),
                 )
 
             # S-6: setting a voice-blocking flag immediately removes the contact
@@ -499,13 +548,18 @@ def suppress(contact_id: UUID, channel: str, reason: str) -> None:
                 )
 
 
-def carry_refusals(rows: list[tuple[str | None, str | None, str, str]]) -> int:
+def carry_refusals(
+    rows: list[tuple[str | None, str | None, str, str]], business_id: UUID | None = None
+) -> int:
     """Carry earlier refusals into this database (implementation-plan.md 4.11): one
     tombstone for each (phone, list key, channel, reason) that has none. The loader
     consults tombstones, so a refused business loaded later from any source arrives
     unmailable. A contact already held under a carried phone is marked now, since
     the loader only reads a tombstone when it creates a contact. Carrying twice adds
-    nothing. Returns the tombstones written."""
+    nothing. Returns the tombstones written.
+
+    A refusal is carried for one business (PRD SR-1): the tombstone is that business's,
+    and only its own held contact is marked."""
     written = 0
     with transaction() as conn:
         with conn.cursor() as cur:
@@ -515,11 +569,14 @@ def carry_refusals(rows: list[tuple[str | None, str | None, str, str]]) -> int:
                 if channel not in _TOMBSTONE_CHANNELS or channel == "all":
                     raise ValidationError("bad_channel", f"not a tombstone channel: {channel!r}")
                 cur.execute(
-                    "insert into suppression_tombstones (phone_e164, list_key, channel, reason) "
-                    "select %s, %s, %s, %s where not exists ("
+                    "insert into suppression_tombstones "
+                    "(phone_e164, list_key, channel, reason, business_id) "
+                    "select %s, %s, %s, %s, %s where not exists ("
                     "select 1 from suppression_tombstones where channel = %s "
-                    "and phone_e164 is not distinct from %s and list_key is not distinct from %s)",
-                    (phone, list_key, channel, reason, channel, phone, list_key),
+                    "and phone_e164 is not distinct from %s and list_key is not distinct from %s "
+                    "and business_id is not distinct from %s)",
+                    (phone, list_key, channel, reason, business_id,
+                     channel, phone, list_key, business_id),
                 )
                 written += cur.rowcount
                 if phone:
@@ -527,9 +584,10 @@ def carry_refusals(rows: list[tuple[str | None, str | None, str, str]]) -> int:
                     cur.execute(
                         sql.SQL(
                             "update contacts set {c} = true where phone_e164 = %s "
-                            "and is_seed = false and {c} = false returning id"
+                            "and is_seed = false and {c} = false "
+                            "and business_id is not distinct from %s returning id"
                         ).format(c=sql.Identifier(column)),
-                        (phone,),
+                        (phone, business_id),
                     )
                     for (contact_id,) in cur.fetchall():
                         append_event(

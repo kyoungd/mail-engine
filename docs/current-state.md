@@ -537,7 +537,88 @@ guard refuses to run there.
 - Nothing destructive was done. The old databases and `contact-engine` stay until
   after the first real mailing (stage 18).
 
-**Next:** the domain, the host and `SMTP_*`. **Owed by the operator:**
+### Stage 12: each customer's data kept apart (2026-12-14)
+
+- **12.0, on the operator's word:** `mailengine_chatbox_dev`, `mailengine_test` and
+  `mailengine_campaign` were dropped and made again from `template0`. The first and
+  last were dumped first (`~/db-backups/*-2026-12-14_before-stage12.dump`).
+  `mailengine_test` had held `contact-engine`'s migrations 0014 to 0022 beside this
+  branch's, with 14 tables this branch has no migration for; it now has this branch's
+  shape only. Running `contact-engine`'s suite would add them again.
+  `mailengine_campaign` no longer holds the seed: it is added for the first business
+  once that business exists.
+- **Migration 0020** (`business_id`, optional, on `contacts`, `intake_overture`,
+  `list_fetches`, `suppression_tombstones`; a phone, a seed key, a directory record, a
+  card's name and a mailing's name unique within their business or campaign). The SQL
+  is the plan's draft, unchanged. Applied to all three databases; each is at
+  `0020.business-isolation` and holds no contact.
+- **`domain/ownership.py`** names every table once. `tests/unit/test_ownership.py`
+  fails for a table that is not classified.
+- **The load path:** `load_list(csv_path, source, business_id=None)`. With a business,
+  the rows already held, the contact found by phone, the tombstones consulted and
+  what is created are that business's. A source whose table has no business column
+  (the two licence tables) is refused for a business, `source_not_for_business`.
+  `build_list` passes the campaign's business, looks for its members within it, and
+  refuses another business's fetch, `not_your_fetch`.
+- **Do not contact:** `suppress` writes the tombstone with the contact's business.
+  `carry_refusals(rows, business_id=None)` matches and marks within it. `refusals
+  carry` now requires `--business`.
+- **The audience:** always inside one business. Preview, approval and print pass
+  their mailing's business (none for a mailing with no campaign). A call with no
+  mailing in hand (the list report, the address check, planning a cycle) takes the
+  business from the list the rule names. Only that business's seeds are added.
+  `ensure_seed_contacts(seeds, business_id=None)`; `make seed-contacts BUSINESS=<id>`.
+- **Fetches:** found again only for the same business; files go under the business's
+  folder in `DIRECTORY_ROOT`.
+- **Tests:** `test_isolation_schema.py`, `test_isolation_load.py`,
+  `test_isolation_refusals.py`, `test_isolation_audience.py`, `test_isolation.py`
+  (two businesses with the same plumbers; every owned table holds rows of both and
+  every path from a row to a business agrees; each verb and sign-off route asked with
+  the other's ids refuses). Suite: 1514 passed. `make e2e`: 4 passed. ruff and pyright
+  clean. `make e2e-mail`, `make integration` and `make guide-check` were not run.
+
+**Found before the migration was written, and not in the plan's draft:** the seed
+upsert named a rule 0020 replaces, so its fix ships with the migration; `load_list`
+deduped on list key across the whole table, which would have loaded nothing for a
+second business; `build_list` found members by list key alone, which would have put
+one business's contacts on another's list.
+
+**Calls beyond the plan in stage 12:** the refusal for an older source loaded for a
+business; `--business` required on `refusals carry`; the business taken from the
+rule's list when no mailing is in hand; the schema and fetch cases in new files, not
+added to the frozen `test_chatbox_schema.py` and `test_lists.py`.
+
+**Frozen tests changed in stage 12, each shown to the operator first.** Setup only,
+except the two marked: `tests/landing_helpers.py` and `tests/cycle_helpers.py` (the
+contacts and the seed belong to the campaign's business); `test_public_pages.py`
+(another business mails its own contacts); `test_cards.py`; `test_cycle.py`;
+`test_lists.py` (the held contact and two carried refusals belong to the business;
+**the set-aside file is one folder further down**); `test_landing.py` and
+`test_audience_never_mails_a_refusal.py` (the audience is resolved for the
+business; the counts are unchanged); `test_chatbox_schema.py` (**`intake_overture`
+has `business_id`**); the campaign journey (the owner's seed is added once the
+business exists).
+
+**What this means on the first real day:** the owner's own address can be seeded
+only after the business exists: `make seed-contacts BUSINESS=<id> DB=…` after the
+first conversation, and before a mailing is approved.
+
+**Run for real (12.8), on the operator's word,** in `mailengine_chatbox_dev`:
+plumbers within three miles of Burbank, fetched from the real directory for two
+made-up businesses ("Made Up Rooter (12.8 trial)", "Made Up Electric (12.8 trial)").
+Each: 74 found, 8 set aside (3 duplicates, 3 no address, 1 closed, 1 no phone), 66
+ready, the figures of the stage 4 run. Two fetches and two files, each under its own
+business's folder; 66 contacts for each, the same 66 phones, no id in common, none
+with no business; no intake row or list member outside its business. One contact of
+the first business was marked do not mail: the first list went to 65 ready with one
+"do not mail", the second stayed at 66, and the one tombstone is the first
+business's. No address was checked. The two trial businesses and their 132 contacts
+are left in that database.
+
+The campaign checkout (`mail-engine-campaign/`) is still at `e24344c`; its database
+is at 0020, so it needs a `git pull` before it is used.
+
+**Next:** stage 13. Also the domain, the host and `SMTP_*`. **Owed by the operator:**
 - **`mailengine_dev` after its rebuild** (see the incident above): reload DNC and
   partners there if contact-engine work needs them. `tests/guard.py` still allows a
   test run against `mailengine_dev`.

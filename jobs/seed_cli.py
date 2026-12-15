@@ -15,6 +15,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from uuid import UUID
 
 from service.contacts import ensure_seed_contacts
 
@@ -28,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
             "examples:\n"
             "  python -m jobs.seed_cli                 # load config/seeds.json\n"
             "  python -m jobs.seed_cli -f other.json   # load a different file\n"
+            "  python -m jobs.seed_cli --business <id> # the owner's own address, for one business\n"
+            "  make seed-contacts BUSINESS=<id>        # the same, env-sourced\n"
             "  make seed-contacts                      # the wrapped, env-sourced form\n\n"
             "The file is a JSON list of {name, line1, line2?, city, state, zip}. "
             "Idempotent: re-running never duplicates a seed (keyed on name)."
@@ -40,6 +43,13 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=_DEFAULT_PATH,
         help=f"seed JSON file (default: {_DEFAULT_PATH})",
+    )
+    parser.add_argument(
+        "--business",
+        type=UUID,
+        default=None,
+        help="the business these seeds belong to; they ride only its mailings "
+        "(without it: the older engine's seeds, on mailings with no campaign)",
     )
     args = parser.parse_args(argv)
 
@@ -56,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {args.file} must be a non-empty JSON list of addresses", file=sys.stderr)
         return 1
 
-    report = ensure_seed_contacts(seeds)
+    report = ensure_seed_contacts(seeds, args.business)
     print(f"seeds: {report.total} total, {report.created} created this run")
     return 0
 

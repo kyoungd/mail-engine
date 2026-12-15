@@ -19,7 +19,7 @@ from seams.fakes import FakeDirectory
 from service.campaigns import create_business, create_campaign
 from service.contacts import carry_refusals, suppress
 from service.lists import fetch_and_build, latest_list
-from service.waves import _AUDIENCE_KEYS, resolve_audience
+from service.waves import _AUDIENCE_KEYS, list_business, resolve_audience
 from tests.factories import new_contact
 from tests.places import phone, place
 
@@ -58,8 +58,9 @@ def _id(conn, n: int):
 def world(clean_db, campaigns_root, tmp_path, owner_conn):
     """Twelve directory contacts on one list and four licence contacts off it. Each
     kind of refusal is present; some contacts are mailable."""
-    campaign = create_campaign(create_business("Acme Plumbing"), "Spring Push")
-    carry_refusals([(phone(8), None, "mail", "carried")])
+    business = create_business("Acme Plumbing")
+    campaign = create_campaign(business, "Spring Push")
+    carry_refusals([(phone(8), None, "mail", "carried")], business)
     places = [place(n) for n in range(1, 13)]
     directory = FakeDirectory(places)
     fetch_and_build(campaign, directory, CRITERIA, str(tmp_path / "a"))
@@ -82,13 +83,13 @@ def world(clean_db, campaigns_root, tmp_path, owner_conn):
         cur.execute("update contacts set do_not_mail = true where phone_e164 = %s", (phone(7),))
         cur.execute("update contacts set stage_snapshot = 'suppressed' where phone_e164 = %s", (phone(9),))
         new_contact(cur, phone_e164="+18185550101", segment="plumber-CA", addr_city="Burbank",
-                    addr_zip="91505")
+                    addr_zip="91505", business_id=business)
         new_contact(cur, phone_e164="+18185550102", segment="plumber-CA", do_not_mail=True,
-                    addr_city="Burbank", addr_zip="91505")
+                    addr_city="Burbank", addr_zip="91505", business_id=business)
         marked = new_contact(cur, phone_e164="+18185550103", segment="plumber-CA",
-                             addr_city="Burbank", addr_zip="91505")
+                             addr_city="Burbank", addr_zip="91505", business_id=business)
         new_contact(cur, phone_e164="+18185550104", segment="plumber-CA", addr_city="Burbank",
-                    addr_zip="91505")
+                    addr_zip="91505", business_id=business)
     owner_conn.commit()
     suppress(marked, "mail", "asked")
 
@@ -124,7 +125,7 @@ def test_the_world_holds_refusals_and_mailable_contacts(world, owner_conn):
         cur.execute("select count(*) from contacts")
         row = cur.fetchone()
         assert row is not None
-        everyone = resolve_audience(cur, {}).ids
+        everyone = resolve_audience(cur, {}, list_business(cur, world)).ids
     assert len(forbidden) == 10
     assert row[0] == 16
     assert len(everyone) == 6
@@ -141,7 +142,7 @@ def test_no_audience_for_any_key_or_pair_of_keys_holds_a_refusal(world, owner_co
         cur.execute(FORBIDDEN_SQL)
         forbidden = {r[0] for r in cur.fetchall()}
         for rule in rules:
-            audience = set(resolve_audience(cur, rule).ids)
+            audience = set(resolve_audience(cur, rule, list_business(cur, world)).ids)
             assert not audience & forbidden, rule
             reached |= audience
     assert len(reached) == 6

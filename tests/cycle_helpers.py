@@ -68,11 +68,12 @@ def contact_id(conn, n: int) -> UUID:
     return row[0]
 
 
-def seed_contact(conn) -> UUID:
+def seed_contact(conn, business_id: UUID) -> UUID:
     with conn.cursor() as cur:
         made = new_contact(
             cur, intake=False, source="seed", seed_key="seed-owner", is_seed=True,
             segment="seed", business_name="The owner's own address",
+            business_id=business_id,
         )
     conn.commit()
     return made

@@ -54,6 +54,10 @@ def _build(campaign, places, tmp_path: Path, exclude=(), release="2026-01-01.0")
     return result, directory
 
 
+def _business(conn, campaign_id):
+    return _one(conn, "select business_id from campaigns where id = %s", (campaign_id,))
+
+
 def _members(conn, list_id) -> set:
     with conn.cursor() as cur:
         cur.execute("select contact_id from list_members where list_id = %s", (list_id,))
@@ -135,7 +139,10 @@ def test_a_business_already_held_under_the_same_phone_is_attached_not_duplicated
     campaign, tmp_path, owner_conn
 ):
     with owner_conn.cursor() as cur:
-        held = new_contact(cur, phone_e164=phone(1), business_name="Held Already")
+        held = new_contact(
+            cur, phone_e164=phone(1), business_name="Held Already",
+            business_id=_business(owner_conn, campaign),
+        )
     owner_conn.commit()
     _build(campaign, [place(1), place(2)], tmp_path)
     assert _one(owner_conn, "select count(*) from contacts") == 2
@@ -172,7 +179,8 @@ def test_an_excluded_phone_is_left_out_and_counted(campaign, tmp_path, owner_con
 
 def test_what_was_set_aside_is_kept_in_a_file_beside_the_fetched_file(campaign, tmp_path):
     _build(campaign, [place(1), place(2, operating_status=CLOSED), place(3, phones=())], tmp_path)
-    (folder,) = (tmp_path / "directory").iterdir()
+    (business_folder,) = (tmp_path / "directory").iterdir()
+    (folder,) = business_folder.iterdir()
     (aside,) = folder.glob("*.set-aside.csv")
     with open(aside, newline="") as handle:
         rows = list(csv.DictReader(handle))
@@ -185,7 +193,9 @@ def test_what_was_set_aside_is_kept_in_a_file_beside_the_fetched_file(campaign, 
 def test_the_report_s_parts_sum_to_what_was_found_with_every_reason_at_once(
     campaign, tmp_path, owner_conn
 ):
-    carry_refusals([(phone(20), None, "mail", "asked not to be mailed")])
+    carry_refusals(
+        [(phone(20), None, "mail", "asked not to be mailed")], _business(owner_conn, campaign)
+    )
     places = [
         place(1, operating_status=CLOSED),
         place(2, phones=()),
@@ -319,7 +329,9 @@ def test_a_suppressed_directory_contact_reloaded_after_a_delete_is_still_unmaila
 def test_a_carried_phone_loaded_from_the_directory_is_unmailable_and_counted(
     campaign, tmp_path, owner_conn
 ):
-    assert carry_refusals([(phone(1), "cslb-123456", "mail", "do_not_mail")]) == 1
+    assert carry_refusals(
+        [(phone(1), "cslb-123456", "mail", "do_not_mail")], _business(owner_conn, campaign)
+    ) == 1
     _build(campaign, [place(1), place(2)], tmp_path)
     assert _one(owner_conn, "select do_not_mail from contacts where phone_e164 = %s", (phone(1),))
     report = list_report(latest_list(campaign))
